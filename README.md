@@ -93,7 +93,7 @@ language server with Zed instead of spawning a private one:
 - **Rust** — routed through **lspmux** (formerly `ra-multiplex`), a proxy that lets
   several LSP clients share one rust-analyzer instance per workspace.
 - **JavaScript / TypeScript** — routed through **lspmux** too: the `zed-vtsls` wrapper
-  (`dotfiles/bin/zed-vtsls`, symlinked to `~/.local/bin/zed-vtsls`) resolves Zed's bundled
+  (`bin/zed-vtsls`, symlinked to `~/.local/bin/zed-vtsls`) resolves Zed's bundled
   node + `…/languages/vtsls/…/bin/vtsls.js` dynamically, so Zed updates don't break the
   `--server-path`. Zed's `lsp.vtsls.binary` uses the same lspmux client + wrapper string,
   and its `lsp.vtsls.settings` carry the same TypeScript inlay-hint settings so a
@@ -121,7 +121,7 @@ Setup (already done on this machine):
   `lspmux/dev.lspmux.server.plist` → `~/Library/LaunchAgents/`), with a PATH that includes
   cargo so the shared server can find `cargo`/`rustc`.
 - Zed `lsp.rust-analyzer.binary` = `~/.cargo/bin/lspmux` with args
-  `client --server-path ~/.local/bin/zed-rust-analyzer`. That wrapper (`dotfiles/bin/zed-rust-analyzer`)
+  `client --server-path ~/.local/bin/zed-rust-analyzer`. That wrapper (`bin/zed-rust-analyzer` in this repo, symlinked to `~/.local/bin/zed-rust-analyzer`)
   execs the newest rust-analyzer binary Zed has downloaded, so **Zed updating rust-analyzer
   does not break anything** — no path is pinned to a dated binary. `find_rust_analyzer()`
   in the script also picks newest by mtime.
@@ -171,20 +171,22 @@ exits 1 — this catches a stale or unsaved buffer.
 ## Files
 
 ```
-explain-block/explain-block            entry shim (the command; ~10 lines)
-explain-block/explain_block/           the package (Python 3, stdlib only)
-  cli.py                               main(), args/env, target resolution, prompt assembly
-  model.py                             pi -p call, node/pi discovery
-  render.py                            ANSI styling, word-wrap, spinner
-  servers.py                           language-server discovery + shared-server commands
-  lsp_client.py                        LspClient + readiness waits
-  lsp_facts.py                         hover/inlay-hint/diagnostics fact sheet
-  daemon.py                            warm LSP daemon (unix socket)
-  languages/                           per-language support (rust.py, go.py, python.py, javascript.py, scanner.py, base.py)
-explain-block/tests/                   python3 -m unittest discover -s tests -v
-explain-block/prompt.md                system prompt / output contract
-explain-block/glossary.json            {"rust": {"?": "…"}, "go": {"defer": "…"}}  (starts {})
-explain-block/README.md                this file
+explain-block              entry shim (the command; ~10 lines)
+explain_block/             the package (Python 3, stdlib only)
+  cli.py                   main(), args/env, target resolution, prompt assembly
+  model.py                 pi -p call, node/pi discovery
+  render.py                ANSI styling, word-wrap, spinner
+  servers.py               language-server discovery + shared-server commands
+  lsp_client.py            LspClient + readiness waits
+  lsp_facts.py             hover/inlay-hint/diagnostics fact sheet
+  daemon.py                warm LSP daemon (unix socket)
+  languages/               per-language support (rust.py, go.py, python.py, javascript.py, scanner.py, base.py)
+tests/                     python3 -m unittest discover -s tests -v
+prompt.md                  system prompt / output contract
+glossary.json              {"rust": {"?": "…"}, "go": {"defer": "…"}}  (starts {})
+bin/zed-rust-analyzer      execs the newest rust-analyzer Zed downloaded (lspmux --server-path)
+bin/zed-vtsls              execs vtsls with Zed's bundled node (lspmux --server-path)
+README.md                  this file
 ```
 
 The command name is hyphenated (`explain-block`, what PATH and `tasks.json` call) while
@@ -193,7 +195,8 @@ is the single place the two meet.
 
 ## Wiring into Zed (already done)
 
-- `~/.local/bin/explain-block` → symlink to `~/dotfiles/explain-block/explain-block`
+- `~/.local/bin/explain-block` → symlink to `~/Projects/explain-block/explain-block`
+- `~/.local/bin/zed-vtsls` / `zed-rust-analyzer` → symlinks to `~/Projects/explain-block/bin/…`
 - `~/.config/zed/tasks.json` → symlink to `~/dotfiles/zed/tasks.json`:
 
 ```json
