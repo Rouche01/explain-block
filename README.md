@@ -260,6 +260,7 @@ glossary.json              per-language glossary, starts as {}
 bin/zed-rust-analyzer      execs the newest rust-analyzer Zed downloaded
 bin/zed-vtsls              execs vtsls with Zed's bundled node
 README.md                  this file
+PLAN.md                    design notes, decisions, verification log, roadmap
 ```
 
 The command name is hyphenated (`explain-block`, what `PATH` and `tasks.json` call) while
