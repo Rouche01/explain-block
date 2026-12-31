@@ -1,203 +1,222 @@
 # explain-block
 
-A Zed task that turns the function (or selection, or line) under the cursor into a short
-plain-language gist, so unfamiliar Rust, Go, Python or JavaScript/TypeScript code stops being
-a black box.
+Point it at a block of code — a whole function, a selection, or a single line — and it
+prints a short, plain-language explanation of what that code does and what is not obvious
+about it. Rust, Go, Python, and JavaScript/TypeScript are supported.
 
-## What it does
+It is packaged as a Zed task (spawn the **explain block** task; binding a key to it is a
+one-liner), and the same command runs from a shell for testing.
 
-- Runs as a Zed task: `alt-shift-e` (or **task: spawn** → "explain block").
-- Zed exports `ZED_FILE`, `ZED_ROW`, `ZED_SYMBOL`, `ZED_SELECTED_TEXT`, `ZED_WORKTREE_ROOT`
-  into the task environment; the script reads those (or explicit flags for testing).
-- Prints the gist in the terminal panel, rendered for readability: coloured header
-  (`selection` / item name / `line`), accent `Not obvious:` / `Types:` headings, a coloured
-  bullet marker, inline `code` spans coloured cyan (backticks removed), `guess:` bullets
-  coloured yellow, and word-wrap to the terminal width with hanging indents. Set
-  `NO_COLOR=1` to disable colours (wrapping stays).
+What sets it apart from pasting code into a chat window: before calling the model it asks
+the project's language server for the facts — inferred types, hover summaries, and
+diagnostics for the exact range — and puts them in the prompt. The explanation is anchored
+to what the compiler and type checker actually see, not to a guess from the source text.
 
-### Language-server fact sheet (v1)
+## Requirements
 
-Before calling the model the script spawns the language server for the file's language
-and builds a `Fact sheet (from the language server)` section for the range:
+- Python 3 (standard library only).
+- `pi` on `PATH` (the model call); a Node >= 22 binary is needed for `pi` and is located
+  automatically by `find_node()` in `explain_block/model.py`.
+- A language server for the file's language, discovered in this order:
 
-- **Rust** → rust-analyzer: `textDocument/inlayHint` (inferred types for bindings and
-  call arguments) + `textDocument/hover` on up to 16 identifiers (calls/methods first,
-  then types) + `publishDiagnostics` for the range.
-- **Go** → gopls: hover + diagnostics (gopls returns no inlay hints, so no types list).
-- **Python** → basedpyright: inlay hints + hover + diagnostics. Always a direct server
-  inside our warm daemon — basedpyright is **not lspmux-compatible** (it emits
-  `window/logMessage` before the initialize response and lspmux's server handshake rejects
-  that: "first server message was not initialize response").
-- **JavaScript / TypeScript** → vtsls: inlay hints + hover + diagnostics when present.
-  vtsls returns no inlay hints unless TypeScript settings are supplied — the tool answers
-  its `workspace/configuration` request with `typescript.inlayHints.*` enabled
-  (`LSP_CONFIGURATION` in `languages/javascript.py`). vtsls does **not** publish
-  diagnostics for clean files, so readiness uses a hover probe (`PROBE_READINESS`) instead
-  of waiting for `publishDiagnostics`; the `Diagnostics:` section is omitted when none
-  arrive. Shares vtsls with Zed through lspmux when the env switch is on (see below).
-  Language ids: `.js/.mjs/.cjs` → javascript, `.jsx` → javascriptreact, `.ts/.mts/.cts` →
-  typescript, `.tsx` → typescriptreact (all one module).
+| Language | Server | Where it is found |
+| --- | --- | --- |
+| Rust | rust-analyzer | Zed's download (`.../Zed/languages/rust-analyzer/rust-analyzer-*`, newest by mtime), then `rust-analyzer` on `PATH` |
+| Go | gopls | `PATH` / `~/go/bin/gopls` |
+| Python | basedpyright | Zed's download, run with Zed's bundled Node; then `basedpyright-langserver` / `pyright-langserver` on `PATH` |
+| JavaScript / TypeScript | vtsls | Zed's download, run with Zed's bundled Node; then `typescript-language-server` / `vtsls` on `PATH` |
 
-Workdir: the language server is rooted at the **nearest project marker walking up from
-the file**, or at `ZED_WORKTREE_ROOT` when that is a project root. Markers: `Cargo.toml`
-(Rust), `go.mod` (Go), `pyproject.toml` / `pyrightconfig.json` / `setup.py` /
-`setup.cfg` / `requirements.txt` (Python), `tsconfig.json` / `jsconfig.json` /
-`package.json` (JS/TS). A monorepo worktree root may have no manifest there; rust-analyzer
-then fails with `FetchWorkspaceError` and never publishes diagnostics. JS/TS
-(`WORKTREE_ROOT_OK`) accept any existing `ZED_WORKTREE_ROOT` — vtsls handles a monorepo
-root fine, and using the same root as Zed is what lets lspmux share one vtsls instance.
+Optional: [lspmux](https://codeberg.org/p2502/lspmux) to share one server instance with
+Zed (see "Sharing the language server with Zed").
 
-Requirements: rust-analyzer is taken from Zed's download
-(`~/Library/Application Support/Zed/languages/rust-analyzer/rust-analyzer-*`, newest first)
-because the rustup proxy on PATH has no component installed; fallback is a `rust-analyzer`
-on PATH that answers `--version`. gopls comes from PATH / `~/go/bin/gopls`. basedpyright is
-taken from Zed's download (`~/Library/Application Support/Zed/languages/basedpyright/
-node_modules/basedpyright/langserver.index.js`) and launched with **Zed's bundled Node**
-(`<zed>/node/*/bin/node --stdio`) — the task login shell's `node` may be an old nvm default;
-fallbacks are `basedpyright-langserver` / `pyright-langserver` on PATH. vtsls is taken
-from Zed's download (`~/Library/Application Support/Zed/languages/vtsls/node_modules/
-@vtsls/language-server/bin/vtsls.js`) with **Zed's bundled Node**; fallback is
-`typescript-language-server --stdio` on PATH.
+## Usage
 
-Readiness: after `textDocument/didOpen` the client waits until diagnostics for the file
-arrive **and** all `$/progress` work is idle (rust-analyzer primes its cache; fetching hints
-during priming returns partial results — observed 0 → 5 → 0 → 29). Typical cold start:
-~5 s Rust, ~1–2 s Go; the fact sheet adds that to the model call.
+In Zed: run the task **explain block** (or bind a key to it). Zed exports `ZED_FILE`,
+`ZED_ROW`, `ZED_SYMBOL`, `ZED_SELECTED_TEXT`, and `ZED_WORKTREE_ROOT`; the script reads
+those, or the equivalent flags for testing:
 
-**Warm daemon (latency fix).** Starting rust-analyzer per call costs ~5 s cold and much
-more while Zed's own rust-analyzer is busy, so the script keeps one language server alive
-in a detached background daemon per (language, workdir):
+```sh
+# 1-based row, no selection
+explain-block --file path/to/file.rs --row 42 --symbol 'fn parse_config'
 
-- Socket: `$TMPDIR/explain-block-<uid>/<lang>-<hash(workdir)>.sock`; the first call spawns
-  the daemon, later calls reuse it. Responses include the facts cache keyed by file text,
-  so re-asking the same block is instant and editing the file triggers didClose/didOpen
-  plus a fresh diagnostics wait.
-- The daemon disables rust-analyzer's flycheck (`initializationOptions: {checkOnSave:
-  false, check: {command: "off"}}`) — cargo check is slow and contends for the cargo lock.
-  The daemon exits on its own after 30 min idle. A doc is marked open as soon as didOpen is
-  sent, so a retry after a timeout waits again instead of sending a second didOpen
-  (rust-analyzer logs `duplicate DidOpenTextDocument` and then never publishes diagnostics).
+# selection mode
+explain-block --file path/to/file.rs --selected 'x?.y ?? z'
+```
+
+Flags: `--file`, `--row`, `--symbol`, `--selected`, `--root`. Each falls back to the
+matching `ZED_*` environment variable.
+
+### What gets explained
+
+1. **Selection present** (`ZED_SELECTED_TEXT` non-empty after strip) → the exact
+   selection. If it can be located in the file, its enclosing item is sent as context only.
+2. **No selection, cursor inside an item** → the whole item: function/method, struct, enum,
+   trait, union, impl block, type alias, const, static, mod (Rust); func, type, var, const
+   (Go); `def` / `async def` / `class` (Python, indentation-delimited, with contiguous
+   decorators and `#` comments above); function / arrow const / class / method / interface /
+   type / enum (JS/TS, brace-matched, with JSDoc and `//` comments above). Preceding doc
+   comments and attributes are included.
+3. **No selection, cursor not inside any item** (e.g. a `use`/`import` line, an attribute,
+   a `mod` declaration) → the current line.
+4. Blank line → `nothing to explain here`.
+
+On the no-selection path, if `ZED_SYMBOL` (the breadcrumb, e.g. `mod tests > fn foo`) does
+not match the item at the row, the script prints `save the file and retry (...)` and exits
+1 — this catches a stale or unsaved buffer.
+
+### Output
+
+- Header: `selection`, the item name, or `line`, plus the file path, line range, and elapsed
+  time.
+- Styled gist: accent `Not obvious:` / `Types:` headings, coloured bullet markers, inline
+  `code` spans in cyan (backticks removed), `guess:` bullets in yellow, wrapped to the
+  terminal width with hanging indents.
+- While waiting, a one-line spinner shows progress (`reading types from the language
+  server`, then `asking the model`), erased before the result prints.
+- `NO_COLOR=1` disables colours (wrapping stays); `NO_SPINNER=1` disables the spinner.
+
+### Environment variables
+
+| Variable | Effect |
+| --- | --- |
+| `ZED_FILE` | File to explain (fallback for `--file`) |
+| `ZED_ROW` | 1-based cursor row (fallback for `--row`) |
+| `ZED_SYMBOL` | Breadcrumb used to detect a stale buffer (fallback for `--symbol`) |
+| `ZED_SELECTED_TEXT` | Selection to explain (fallback for `--selected`) |
+| `ZED_WORKTREE_ROOT` | Project root hint (fallback for `--root`) |
+| `NO_COLOR` | Disable ANSI colours |
+| `NO_SPINNER` | Disable the progress spinner |
+| `EXPLAIN_BLOCK_USE_LSPMUX` | `1`/`true`/`yes`/`on` shares the language server with Zed where supported |
+
+## Language-server fact sheet
+
+Before calling the model, the script starts the language server for the file's language
+and builds a `Fact sheet (from the language server)` section for the target range:
+
+- **Rust** — rust-analyzer: `textDocument/inlayHint` (inferred types for bindings and call
+  arguments), `textDocument/hover` on up to 16 identifiers (calls/methods first, then
+  types), and `publishDiagnostics` for the range.
+- **Go** — gopls: hover and diagnostics. gopls returns no inlay hints, so there is no types
+  list.
+- **Python** — basedpyright: inlay hints, hover, and diagnostics. Always a direct server
+  inside the warm daemon: basedpyright is not lspmux-compatible (it emits
+  `window/logMessage` before the initialize response, which lspmux rejects with "first
+  server message was not initialize response").
+- **JavaScript / TypeScript** — vtsls: inlay hints, hover, diagnostics when present. vtsls
+  returns no inlay hints unless TypeScript settings are supplied, so the tool answers its
+  `workspace/configuration` request with `typescript.inlayHints.*` enabled
+  (`LSP_CONFIGURATION` in `explain_block/languages/javascript.py`). vtsls does not publish
+  diagnostics for clean files, so readiness uses a hover probe (`PROBE_READINESS`); the
+  `Diagnostics:` section is omitted when none arrive. Language ids: `.js/.mjs/.cjs` →
+  `javascript`, `.jsx` → `javascriptreact`, `.ts/.mts/.cts` → `typescript`, `.tsx` →
+  `typescriptreact`.
+
+### Project root
+
+The language server is rooted at the nearest project marker walking up from the file, or at
+`ZED_WORKTREE_ROOT` when that is a project root. Markers:
+
+- Rust: `Cargo.toml`
+- Go: `go.mod`
+- Python: `pyproject.toml`, `pyrightconfig.json`, `setup.py`, `setup.cfg`,
+  `requirements.txt`
+- JS/TS: `tsconfig.json`, `jsconfig.json`, `package.json`
+
+A monorepo worktree root may have no manifest; rust-analyzer then fails with
+`FetchWorkspaceError` and never publishes diagnostics. JS/TS (`WORKTREE_ROOT_OK`) accept any
+existing `ZED_WORKTREE_ROOT`, because vtsls handles a monorepo root fine and using the same
+root as Zed is what lets lspmux share one vtsls instance.
+
+### Readiness
+
+After `textDocument/didOpen` the client waits until diagnostics for the file arrive **and**
+all `$/progress` work is idle. rust-analyzer primes its cache, and fetching hints during
+priming returns partial results (observed 0 → 5 → 0 → 29). Typical cold start: ~5 s Rust,
+~1–2 s Go; that time is added to the model call.
+
+### Warm daemon
+
+Starting rust-analyzer per call costs ~5 s cold, and more while Zed's own rust-analyzer is
+busy. So the script keeps one language server alive in a detached background daemon per
+(language, workdir):
+
+- Socket: `$TMPDIR/explain-block-<uid>/<lang>-<hash(workdir)>.sock`. The first call spawns
+  the daemon; later calls reuse it.
+- Responses include the fact sheet cached by file text, so re-asking the same block is
+  instant; editing the file triggers `didClose`/`didOpen` plus a fresh diagnostics wait.
+- The daemon disables rust-analyzer's flycheck (`initializationOptions: {checkOnSave: false,
+  check: {command: "off"}}`) — cargo check is slow and contends for the cargo lock.
+- It exits after 30 minutes idle (`DAEMON_IDLE_S`).
+- A document is marked open as soon as `didOpen` is sent, so a retry after a timeout waits
+  again instead of sending a second `didOpen` (rust-analyzer logs
+  `duplicate DidOpenTextDocument` and then never publishes diagnostics).
 - If the daemon can't be reached at all, the script falls back to a one-shot server.
 
-If no server answers (missing binary, server crash, 60 s timeout) the script prints
+If no server answers (missing binary, server crash, 60 s timeout), the script prints
 `language server unavailable: <reason> — not explaining`, with details (waited time,
-whether diagnostics arrived, active progress tokens, server stderr tail), and exits 1 —
-it does not fall back to a model-only answer. Typical warm call: ~0.1 s facts + the model
-call (~3–7 s); first call for a project pays the rust-analyzer load once.
+whether diagnostics arrived, active progress tokens, server stderr tail), and exits 1. It
+does not fall back to a model-only answer. Typical warm call: ~0.1 s facts plus the model
+call (~3–7 s); the first call for a project pays the server load once.
 
 ### Sharing the language server with Zed (opt-in)
 
-Set `EXPLAIN_BLOCK_USE_LSPMUX=1` (already in `zed/tasks.json` `env`) to share the
-language server with Zed instead of spawning a private one:
+Set `EXPLAIN_BLOCK_USE_LSPMUX=1` (in the Zed task's `env`) to share the language server with
+Zed instead of spawning a private one:
 
-- **Rust** — routed through **lspmux** (formerly `ra-multiplex`), a proxy that lets
-  several LSP clients share one rust-analyzer instance per workspace.
-- **JavaScript / TypeScript** — routed through **lspmux** too: the `zed-vtsls` wrapper
-  (`bin/zed-vtsls`, symlinked to `~/.local/bin/zed-vtsls`) resolves Zed's bundled
-  node + `…/languages/vtsls/…/bin/vtsls.js` dynamically, so Zed updates don't break the
-  `--server-path`. Zed's `lsp.vtsls.binary` uses the same lspmux client + wrapper string,
-  and its `lsp.vtsls.settings` carry the same TypeScript inlay-hint settings so a
-  Zed-created shared instance also returns hints. Shared readiness uses the same probe as
-  Rust (hover probes / diagnostics; `didOpen`+`didChange` workaround for lspmux's
-  suppressed duplicate opens).
-- **Go** — uses gopls' own daemon mode, `gopls -remote=auto` on both sides; one shared
-  gopls daemon, and each client gets its own gopls session (documents and diagnostics
-  behave normally). No third-party tool needed. If gopls lacks `-remote`, it falls back
-  to a private gopls.
-- **Python** — always direct (see above; basedpyright does not survive lspmux's
-  handshake).
+- **Rust** — through **lspmux** (formerly `ra-multiplex`), a proxy that lets several LSP
+  clients share one rust-analyzer instance per workspace.
+- **JavaScript / TypeScript** — also through lspmux. The `zed-vtsls` wrapper
+  (`bin/zed-vtsls`) resolves Zed's bundled node and `…/languages/vtsls/…/bin/vtsls.js`
+  dynamically, so Zed updates don't break the `--server-path`. Zed's `lsp.vtsls.binary`
+  uses the same lspmux client and wrapper string, and `lsp.vtsls.settings` carry the same
+  TypeScript inlay-hint settings so a Zed-created shared instance also returns hints.
+  Shared readiness uses the same probe as Rust (hover probes / diagnostics; the
+  `didOpen` + `didChange` workaround for lspmux's suppressed duplicate opens).
+- **Go** — gopls' own daemon mode, `gopls -remote=auto`, on both sides: one shared daemon,
+  each client gets its own session (documents and diagnostics behave normally). If gopls
+  lacks `-remote`, it falls back to a private gopls.
+- **Python** — always direct (basedpyright does not survive lspmux's handshake).
 
-If the env var is unset, or lspmux is missing / its server is not running (Rust/JS/TS) or
-gopls has no `-remote` (Go), the tool falls back to the direct server path above. The
-daemon socket key includes the full server command, so `direct`, `lspmux` and
-`gopls -remote` daemons never collide.
+If the env var is unset, lspmux is missing or its server is not running (Rust/JS/TS), or
+gopls has no `-remote` (Go), the tool falls back to the direct server path. The daemon
+socket key includes the full server command, so `direct`, `lspmux`, and `gopls -remote`
+daemons never collide.
 
-Setup (already done on this machine):
+#### Setup for sharing
 
-- `cargo install lspmux`; config at `~/Library/Application Support/lspmux/config.toml`
-  (dotfiles `lspmux/config.toml`) with `pass_environment = []` so the GUI (Zed) and the
-  login-shell task produce the same `(workspace, env)` signature and share one instance.
-- `lspmux server` runs as the LaunchAgent `dev.lspmux.server` (dotfiles
-  `lspmux/dev.lspmux.server.plist` → `~/Library/LaunchAgents/`), with a PATH that includes
-  cargo so the shared server can find `cargo`/`rustc`.
-- Zed `lsp.rust-analyzer.binary` = `~/.cargo/bin/lspmux` with args
-  `client --server-path ~/.local/bin/zed-rust-analyzer`. That wrapper (`bin/zed-rust-analyzer` in this repo, symlinked to `~/.local/bin/zed-rust-analyzer`)
-  execs the newest rust-analyzer binary Zed has downloaded, so **Zed updating rust-analyzer
-  does not break anything** — no path is pinned to a dated binary. `find_rust_analyzer()`
-  in the script also picks newest by mtime.
-- `explain-block` passes the *same* `--server-path` wrapper string to `lspmux client`.
-  lspmux keys instances on `(workspace, env, server command)` — a mismatched string
-  spawns a second server. For vtsls the wrapper is `~/.local/bin/zed-vtsls` on both sides
-  (Zed `lsp.vtsls.binary` = lspmux `client --server-path ~/.local/bin/zed-vtsls`).
+- Install lspmux (`cargo install lspmux`) and run `lspmux server` (e.g. as a LaunchAgent).
+  Its config (`~/Library/Application Support/lspmux/config.toml`) should set
+  `pass_environment = []` so the GUI (Zed) and the login-shell task produce the same
+  `(workspace, env)` signature and share one instance.
+- Symlink the wrappers into `~/.local/bin`:
+  `zed-rust-analyzer` → `bin/zed-rust-analyzer` and `zed-vtsls` → `bin/zed-vtsls`. Each
+  wrapper execs the newest binary Zed downloaded, so **Zed updating its server does not
+  break anything** — no path is pinned to a dated binary.
+- In Zed, set `lsp.rust-analyzer.binary` to `~/.cargo/bin/lspmux` with args
+  `client --server-path ~/.local/bin/zed-rust-analyzer`, and `lsp.vtsls.binary` to
+  `~/.cargo/bin/lspmux` with args `client --server-path ~/.local/bin/zed-vtsls`.
+  explain-block passes the *same* `--server-path` wrapper string; lspmux keys instances on
+  `(workspace, env, server command)`, so a mismatched string spawns a second server.
+- For Go, set Zed's `lsp.gopls.binary` to `~/go/bin/gopls` with args `["-remote=auto"]`.
+  explain-block runs the same command; the daemon socket lives in `$TMPDIR`
+  (`gopls-<hash>-daemon.<user>`), and Zed's GUI env and the task shell share `TMPDIR`, so
+  they find the same daemon.
+- lspmux behaviour to know: when another client (Zed) already has a file open, lspmux
+  suppresses our `didOpen`; rust-analyzer does not republish unchanged diagnostics, and
+  vtsls does not publish diagnostics for clean files at all. So in lspmux mode the daemon
+  sends a full-text `didChange` after `didOpen` and treats a non-empty `inlayHint` answer
+  or a hover answer as readiness; the `Diagnostics:` section is omitted when no diagnostics
+  notification was seen (rather than claiming "none").
 
-lspmux behaviour to know: when another client (Zed) already has a file open, lspmux
-suppresses our `didOpen`; and rust-analyzer does not republish unchanged diagnostics,
-while vtsls does not publish diagnostics for clean files at all. So in lspmux mode the
-daemon sends a full-text `didChange` after `didOpen` and treats a non-empty `inlayHint`
-answer or a hover answer as readiness; the `Diagnostics:` section is omitted when no
-diagnostics notification was seen (rather than claiming "none"). Measured: shared Rust
-call ~3.9 s total (3.3 s model), attach to Zed's instance, no new rust-analyzer process.
+## Wiring into Zed
 
-Go setup (already done on this machine): Zed `lsp.gopls.binary` = `~/go/bin/gopls` with
-args `["-remote=auto"]`; explain-block runs the same `gopls -remote=auto`. The daemon
-socket lives in `$TMPDIR` (`gopls-<hash>-daemon.<user>`), and Zed's GUI env and the task
-shell share the same `TMPDIR`, so they find the same daemon. Measured: shared Go call
-~4.3 s total (3.0 s model), one daemon, sessions listed by `gopls remote sessions`.
+Symlink the entry point onto `PATH`:
 
-Progress: while waiting, the terminal shows a one-line spinner
-(`⠋ reading types from the language server (3s)`, then `⠋ asking the model (2s)`), erased
-before the result is printed. Only when stdout is a TTY; `NO_SPINNER=1` disables it.
-
-### Resolution order (what gets explained)
-
-1. **Selection present** (`ZED_SELECTED_TEXT` non-empty after strip) → explain the exact
-   selection. If the selection can be located in the file, its enclosing item is sent as
-   context only.
-2. **No selection, cursor inside an item** → explain that whole item: function/method,
-   struct, enum, trait, union, impl block, type alias, const, static, mod (Rust), or
-   func, type, var, const (Go), or `def` / `async def` / `class` (Python; indentation
-   defines the block, contiguous decorators `@...` and `#` comments above are included),
-   or function / arrow const / class / method / interface / type / enum (JS/TS; brace
-   matched, JSDoc and `//` comments above are included).
-   Preceding doc comments and attributes are included.
-3. **No selection, cursor not inside any item** (e.g. a `use`/`import` line, an attribute,
-   a `mod` declaration) → explain the current line.
-4. Line is blank/whitespace → `nothing to explain here`.
-
-Guard: on the no-selection path, if `ZED_SYMBOL` (breadcrumb like `mod tests > fn foo`)
-does not match the item at the row, the script prints `save the file and retry (...)` and
-exits 1 — this catches a stale or unsaved buffer.
-
-## Files
-
-```
-explain-block              entry shim (the command; ~10 lines)
-explain_block/             the package (Python 3, stdlib only)
-  cli.py                   main(), args/env, target resolution, prompt assembly
-  model.py                 pi -p call, node/pi discovery
-  render.py                ANSI styling, word-wrap, spinner
-  servers.py               language-server discovery + shared-server commands
-  lsp_client.py            LspClient + readiness waits
-  lsp_facts.py             hover/inlay-hint/diagnostics fact sheet
-  daemon.py                warm LSP daemon (unix socket)
-  languages/               per-language support (rust.py, go.py, python.py, javascript.py, scanner.py, base.py)
-tests/                     python3 -m unittest discover -s tests -v
-prompt.md                  system prompt / output contract
-glossary.json              {"rust": {"?": "…"}, "go": {"defer": "…"}}  (starts {})
-bin/zed-rust-analyzer      execs the newest rust-analyzer Zed downloaded (lspmux --server-path)
-bin/zed-vtsls              execs vtsls with Zed's bundled node (lspmux --server-path)
-README.md                  this file
+```sh
+ln -s ~/Projects/explain-block/explain-block ~/.local/bin/explain-block
 ```
 
-The command name is hyphenated (`explain-block`, what PATH and `tasks.json` call) while
-the Python package is `explain_block` (Python identifiers can't contain hyphens) — the shim
-is the single place the two meet.
-
-## Wiring into Zed (already done)
-
-- `~/.local/bin/explain-block` → symlink to `~/Projects/explain-block/explain-block`
-- `~/.local/bin/zed-vtsls` / `zed-rust-analyzer` → symlinks to `~/Projects/explain-block/bin/…`
-- `~/.config/zed/tasks.json` → symlink to `~/dotfiles/zed/tasks.json`:
+Add the task to `~/.config/zed/tasks.json`:
 
 ```json
 [
@@ -214,27 +233,40 @@ is the single place the two meet.
 ]
 ```
 
-- `~/dotfiles/zed/keymap.json` binds `alt-shift-e` in the `Workspace` context to
-  `["task::Spawn", { "task_name": "explain block", "reveal_target": "dock" }]`.
+and bind a key in `~/.config/zed/keymap.json` (for example `alt-shift-e` in the `Workspace`
+context) to `["task::Spawn", { "task_name": "explain block", "reveal_target": "dock" }]`.
 
 `save: "current"` makes Zed save the active buffer before the task runs. No `$ZED_*`
-variables appear in the task template, which avoids Zed's "tasks with unavailable
-variables are filtered out" behaviour and shell-quoting of multi-line selections.
+variables appear in the task template, which avoids Zed's "tasks with unavailable variables
+are filtered out" behaviour and shell-quoting of multi-line selections.
 
-## Testing manually
+## Files
 
-```sh
-# from the shell, no selection: line is 1-based
-ZED_FILE=path/to/file.rs ZED_ROW=42 ZED_SYMBOL='fn parse_config' explain-block
-
-# or via flags
-explain-block --file path/to/file.rs --row 42 --symbol 'fn parse_config'
-
-# selection mode
-explain-block --file path/to/file.rs --selected 'x?.y ?? z'
+```
+explain-block              entry shim (the command)
+explain_block/             the package (Python 3, stdlib only)
+  cli.py                   main(), args/env, target resolution, prompt assembly
+  model.py                 pi -p call, node/pi discovery
+  render.py                ANSI styling, word-wrap, spinner
+  servers.py               language-server discovery + shared-server commands
+  lsp_client.py            LspClient + readiness waits
+  lsp_facts.py             hover/inlay-hint/diagnostics fact sheet
+  daemon.py                warm LSP daemon (unix socket)
+  languages/               per-language support: rust.py, go.py, python.py,
+                           javascript.py, scanner.py, base.py
+tests/                     python3 -m unittest discover -s tests -v
+prompt.md                  system prompt / output contract
+glossary.json              per-language glossary, starts as {}
+bin/zed-rust-analyzer      execs the newest rust-analyzer Zed downloaded
+bin/zed-vtsls              execs vtsls with Zed's bundled node
+README.md                  this file
 ```
 
-The script calls:
+The command name is hyphenated (`explain-block`, what `PATH` and `tasks.json` call) while
+the Python package is `explain_block` (Python identifiers can't contain hyphens) — the shim
+is the single place the two meet.
+
+## Model call
 
 ```
 pi -p --no-session --no-builtin-tools --no-context-files \
@@ -242,7 +274,28 @@ pi -p --no-session --no-builtin-tools --no-context-files \
    --append-system-prompt <script_dir>/prompt.md -- "<message>"
 ```
 
-with a 90 s timeout. No model tools are enabled, so the run cannot touch files.
+with a 90 s timeout (`TIMEOUT_S` in `explain_block/model.py`). No model tools are enabled,
+so the run cannot touch files. `prompt.md` fixes the output contract: a 1–3 sentence gist,
+up to five `Not obvious:` bullets for this reader (fluent in JavaScript and Python, learning
+Rust and Go), an optional `Types:` line drawn only from the fact sheet, and a hard 150-word
+limit.
+
+The message carries: language, file path, instruction, imports from the top of the file,
+matching glossary entries, the fact sheet, the code (fenced), and — for selections — the
+enclosing item as context.
+
+## Testing
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+From the shell, without Zed:
+
+```sh
+explain-block --file path/to/file.rs --row 42 --symbol 'fn parse_config'
+explain-block --file path/to/file.rs --selected 'x?.y ?? z'
+```
 
 ## Glossary
 
@@ -256,12 +309,13 @@ An entry is included in the prompt only when its key appears as a substring of t
 being explained. Start with `{}` and add an entry each time an explanation leaves
 something unexplained (target ≤30 entries).
 
-## Notes / limits
+## Notes and limits
 
 - Unsupported extensions print an unsupported-type error.
-- The tokenisers are pragmatic: braces inside comments/strings are ignored by a small
-  hand-written scanner (line comments, block comments, quoted strings, char literals,
-  Go backtick strings, Rust raw strings; JS/TS template literals are treated as opaque and
+- The tokenisers are pragmatic: braces inside comments and strings are ignored by a small
+  hand-written scanner (line comments, block comments, quoted strings, char literals, Go
+  backtick strings, Rust raw strings; JS/TS template literals are treated as opaque and
   single-quoted strings as strings — regex literals are a known gap).
-- JS/TS item extraction is a pragmatic subset: a `def`/function-like pattern inside a
-  string or unusual syntax may fall back to the current-line explanation.
+- JS/TS item extraction is a pragmatic subset: a function-like pattern inside a string or
+  unusual syntax may fall back to the current-line explanation.
+- There is no fallback to a model-only answer when the language server is unavailable.
