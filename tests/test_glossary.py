@@ -55,6 +55,17 @@ class GlossaryTests(unittest.TestCase):
         self.assertIn("&mut ", keys)
         self.assertIn("mut ", keys)
 
+    def test_comments_and_strings_do_not_trigger(self):
+        code = '// use where match impl pub\nlet s = "? move";\nx.unwrap();'
+        keys = [l.split("`")[1] for l in glossary_lines("rust", code)]
+        self.assertEqual(keys, ["unwrap()"])
+
+    def test_attribute_and_real_code_still_trigger(self):
+        code = "#[derive(Debug)] struct S;"
+        keys = [l.split("`")[1] for l in glossary_lines("rust", code)]
+        self.assertIn("#[derive(", keys)
+        self.assertIn("struct ", keys)
+
 
 if __name__ == "__main__":
     unittest.main()

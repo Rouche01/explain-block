@@ -309,8 +309,12 @@ explain-block --file path/to/file.rs --selected 'x?.y ?? z'
 An entry is included in the prompt only when its key appears in the block being explained
 as a standalone token, per language: a key starting or ending with an identifier character
 must not be glued to another one, so `use ` fires on `use std::fs::File;` but not on
-`because `. The Rust seed has 39 entries; add one each time an explanation leaves something
-unexplained. The seed is capped at 40 entries per language (`tests/test_glossary.py`).
+`because `. Comments and string/char literals are blanked before matching
+(`mask_non_code` in `languages/scanner.py`), so a key cannot fire from prose in a comment
+or a string; a longer matched key suppresses a shorter one it contains (`&mut ` hides
+`mut ` unless `mut ` also occurs on its own). The Rust seed has 39 entries; add one each
+time an explanation leaves something unexplained. The seed is capped at 40 entries per
+language (`tests/test_glossary.py`).
 
 ### Provenance
 
@@ -340,4 +344,9 @@ MIT — see [`LICENSE`](LICENSE).
   single-quoted strings as strings — regex literals are a known gap).
 - JS/TS item extraction is a pragmatic subset: a function-like pattern inside a string or
   unusual syntax may fall back to the current-line explanation.
+- Glossary masking is lexical, not a parser: JS/TS regex literals (`/use ?/`) are not
+  recognised, and Python 3.12+ f-strings that reuse the enclosing quote
+  (`f"{"use ?"}"`) leak their inner text, so a glossary key inside one can still match.
+  Rust - the only seeded language so far - is fully covered. When in doubt the masker
+  blanks more rather than less (a missed entry is harmless, a wrong one is not).
 - There is no fallback to a model-only answer when the language server is unavailable.
