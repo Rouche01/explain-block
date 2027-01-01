@@ -10,7 +10,7 @@ project's license (see "Provenance" in README.md), so they are regenerated on
 demand rather than redistributed with this repository.
 
 Usage:
-    python3 tools/build_sources.py rust [--refresh]
+    python3 tools/build_sources.py rust [go ...] [--refresh]
 """
 from __future__ import annotations
 
@@ -19,66 +19,148 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES_DIR = ROOT / "sources"
 RAW_DIR = SOURCES_DIR / "raw"
+MAX_SECTION_CHARS = 4000
 
-# Language -> list of upstream pages to pull.
-#   repo/branch/path  where the markdown lives on GitHub
-#   url               the rendered page, recorded as provenance for each section
+R = "https://raw.githubusercontent.com"
 UPSTREAM = {
     "rust": [
         # Reference: terminology + the actual definitions of the constructs.
-        ("rust-lang/reference", "master", "src/glossary.md",
-         "https://doc.rust-lang.org/reference/glossary.html"),
-        ("rust-lang/reference", "master", "src/expressions/operator-expr.md",
-         "https://doc.rust-lang.org/reference/expressions/operator-expr.html"),
-        ("rust-lang/reference", "master", "src/expressions/match-expr.md",
-         "https://doc.rust-lang.org/reference/expressions/match-expr.html"),
-        ("rust-lang/reference", "master", "src/items/traits.md",
-         "https://doc.rust-lang.org/reference/items/traits.html"),
-        ("rust-lang/reference", "master", "src/types/pointer.md",
-         "https://doc.rust-lang.org/reference/types/pointer.html"),
+        {"page": "rust-lang/reference/master/src/glossary.md",
+         "raw": f"{R}/rust-lang/reference/master/src/glossary.md",
+         "url": "https://doc.rust-lang.org/reference/glossary.html", "kind": "md"},
+        {"page": "rust-lang/reference/master/src/expressions/operator-expr.md",
+         "raw": f"{R}/rust-lang/reference/master/src/expressions/operator-expr.md",
+         "url": "https://doc.rust-lang.org/reference/expressions/operator-expr.html", "kind": "md"},
+        {"page": "rust-lang/reference/master/src/expressions/match-expr.md",
+         "raw": f"{R}/rust-lang/reference/master/src/expressions/match-expr.md",
+         "url": "https://doc.rust-lang.org/reference/expressions/match-expr.html", "kind": "md"},
+        {"page": "rust-lang/reference/master/src/items/traits.md",
+         "raw": f"{R}/rust-lang/reference/master/src/items/traits.md",
+         "url": "https://doc.rust-lang.org/reference/items/traits.html", "kind": "md"},
+        {"page": "rust-lang/reference/master/src/types/pointer.md",
+         "raw": f"{R}/rust-lang/reference/master/src/types/pointer.md",
+         "url": "https://doc.rust-lang.org/reference/types/pointer.html", "kind": "md"},
         # The Book: the beginner-facing explanation of the same ideas.
-        ("rust-lang/book", "main", "src/ch04-01-what-is-ownership.md",
-         "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html"),
-        ("rust-lang/book", "main", "src/ch04-02-references-and-borrowing.md",
-         "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html"),
-        ("rust-lang/book", "main", "src/ch06-02-match.md",
-         "https://doc.rust-lang.org/book/ch06-02-match.html"),
-        ("rust-lang/book", "main", "src/ch09-02-recoverable-errors-with-result.md",
-         "https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html"),
-        ("rust-lang/book", "main", "src/ch15-01-box.md",
-         "https://doc.rust-lang.org/book/ch15-01-box.html"),
-        ("rust-lang/book", "main", "src/ch15-04-rc.md",
-         "https://doc.rust-lang.org/book/ch15-04-rc.html"),
-        ("rust-lang/book", "main", "src/ch15-05-interior-mutability.md",
-         "https://doc.rust-lang.org/book/ch15-05-interior-mutability.html"),
-        ("rust-lang/book", "main", "src/ch17-01-futures-and-syntax.md",
-         "https://doc.rust-lang.org/book/ch17-01-futures-and-syntax.html"),
-        ("rust-lang/book", "main", "src/ch17-03-more-futures.md",
-         "https://doc.rust-lang.org/book/ch17-03-more-futures.html"),
+        {"page": "rust-lang/book/main/src/ch04-01-what-is-ownership.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch04-01-what-is-ownership.md",
+         "url": "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html", "kind": "md"},
+        {"page": "rust-lang/book/main/src/ch04-02-references-and-borrowing.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch04-02-references-and-borrowing.md",
+         "url": "https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html", "kind": "md"},
+        {"page": "rust-lang/book/main/src/ch06-02-match.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch06-02-match.md",
+         "url": "https://doc.rust-lang.org/book/ch06-02-match.html", "kind": "md"},
+        {"page": "rust-lang/book/main/src/ch09-02-recoverable-errors-with-result.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch09-02-recoverable-errors-with-result.md",
+         "url": "https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html", "kind": "md"},
+        {"page": "rust-lang/book/main/src/ch15-01-box.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch15-01-box.md",
+         "url": "https://doc.rust-lang.org/book/ch15-01-box.html", "kind": "md"},
+        {"page": "rust-lang/book/main/src/ch15-04-rc.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch15-04-rc.md",
+         "url": "https://doc.rust-lang.org/book/ch15-04-rc.html", "kind": "md"},
+        {"page": "rust-lang/book/main/src/ch15-05-interior-mutability.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch15-05-interior-mutability.md",
+         "url": "https://doc.rust-lang.org/book/ch15-05-interior-mutability.html", "kind": "md"},
+        {"page": "rust-lang/book/main/src/ch17-01-futures-and-syntax.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch17-01-futures-and-syntax.md",
+         "url": "https://doc.rust-lang.org/book/ch17-01-futures-and-syntax.html", "kind": "md"},
+        {"page": "rust-lang/book/main/src/ch17-03-more-futures.md",
+         "raw": f"{R}/rust-lang/book/main/src/ch17-03-more-futures.md",
+         "url": "https://doc.rust-lang.org/book/ch17-03-more-futures.html", "kind": "md"},
+    ],
+    "go": [
+        {"page": "golang/go/master/doc/go_spec.html",
+         "raw": f"{R}/golang/go/master/doc/go_spec.html",
+         "url": "https://go.dev/ref/spec", "kind": "html"},
+        {"page": "go.dev/doc/effective_go",
+         "raw": "https://go.dev/doc/effective_go",
+         "url": "https://go.dev/doc/effective_go", "kind": "html"},
     ],
 }
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
+HEADING_TAG_RE = re.compile(r"h[1-6]")
 
 
-def fetch(repo: str, branch: str, path: str, refresh: bool) -> str:
-    """Return the markdown for one upstream page, caching it under sources/raw."""
-    cache = RAW_DIR / repo.split("/")[1] / Path(path).name
+class _HtmlToMarkdownish(HTMLParser):
+    """Turn an HTML page into text with `#` headings so split_sections can read it."""
+
+    SKIP_TAGS = ("script", "style")
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self.skip = {tag: 0 for tag in self.SKIP_TAGS}
+        self.heading: int | None = None
+        self.buf: list[str] = []
+
+    def _skipping(self) -> bool:
+        return any(self.skip.values())
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.skip:
+            self.skip[tag] += 1
+        elif not self._skipping():
+            if HEADING_TAG_RE.fullmatch(tag):
+                self.heading = int(tag[1])
+                self.buf = []
+            elif tag in ("p", "div", "li", "tr", "pre", "br", "dt", "dd", "section"):
+                self.out.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in self.skip:
+            self.skip[tag] = max(0, self.skip[tag] - 1)
+            return
+        if self._skipping():
+            return
+        if self.heading is not None and tag == f"h{self.heading}":
+            text = " ".join("".join(self.buf).split())
+            self.out.append("\n\n" + "#" * self.heading + " " + text + "\n\n")
+            self.heading = None
+            self.buf = []
+        elif tag in ("p", "div", "li", "tr", "pre", "section", "h1", "h2", "h3", "h4"):
+            self.out.append("\n")
+
+    def handle_data(self, data):
+        if self._skipping():
+            return
+        if self.heading is not None:
+            self.buf.append(data)
+        else:
+            self.out.append(data)
+
+    def text(self) -> str:
+        return "".join(self.out)
+
+
+def _normalise(body: str) -> str:
+    lines = [" ".join(line.split()) for line in body.splitlines()]
+    text = "\n".join(lines)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if len(text) > MAX_SECTION_CHARS:
+        text = text[:MAX_SECTION_CHARS].rstrip() + " …"
+    return text
+
+
+def fetch(source: dict, refresh: bool) -> str:
+    """Return the source document body, caching it under sources/raw."""
+    cache = RAW_DIR / re.sub(r"[^A-Za-z0-9._-]+", "_", source["page"])
     if cache.is_file() and not refresh:
         return cache.read_text(encoding="utf-8")
-    url = f"https://raw.githubusercontent.com/{repo}/{branch}/{path}"
-    req = urllib.request.Request(url, headers={"User-Agent": "explain-block/build-sources"})
+    req = urllib.request.Request(source["raw"], headers={"User-Agent": "explain-block/build-sources"})
     try:
         with urllib.request.urlopen(req, timeout=30) as res:
             body = res.read().decode("utf-8", errors="replace")
     except urllib.error.URLError as exc:
-        raise SystemExit(f"cannot fetch {url}: {exc}")
+        raise SystemExit(f"cannot fetch {source['raw']}: {exc}")
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(body, encoding="utf-8")
     return body
@@ -113,18 +195,30 @@ def build(lang: str, refresh: bool = False) -> Path:
     if not pages:
         raise SystemExit(f"unknown language '{lang}' (have: {', '.join(UPSTREAM)})")
     out = []
-    for repo, branch, path, url in pages:
-        markdown = fetch(repo, branch, path, refresh)
-        for heading, level, body in split_sections(markdown):
-            if not heading or not body:
+    for source in pages:
+        body = fetch(source, refresh)
+        if source["kind"] == "html":
+            conv = _HtmlToMarkdownish()
+            conv.feed(body)
+            conv.close()
+            markdown = conv.text()
+        else:
+            markdown = body
+        for heading, level, text in split_sections(markdown):
+            text = _normalise(text)
+            if not heading or not text:
                 continue
             out.append({
-                "page": f"{repo}/{path}",
+                "page": source["page"],
                 "heading": heading,
                 "level": level,
-                "url": url,
-                "text": body,
+                "url": source["url"],
+                "text": text,
             })
+        if not any(s["page"] == source["page"] for s in out):
+            raise SystemExit(
+                f"{source['page']}: no sections extracted - did the page layout change?"
+            )
     SOURCES_DIR.mkdir(parents=True, exist_ok=True)
     dest = SOURCES_DIR / f"{lang}.json"
     dest.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

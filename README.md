@@ -312,9 +312,11 @@ must not be glued to another one, so `use ` fires on `use std::fs::File;` but no
 `because `. Comments and string/char literals are blanked before matching
 (`mask_non_code` in `languages/scanner.py`), so a key cannot fire from prose in a comment
 or a string; a longer matched key suppresses a shorter one it contains (`&mut ` hides
-`mut ` unless `mut ` also occurs on its own). The Rust seed has 39 entries; add one each
-time an explanation leaves something unexplained. The seed is capped at 40 entries per
-language (`tests/test_glossary.py`).
+`mut ` unless `mut ` also occurs on its own). Seeded so far: Rust (39 entries) and Go (35);
+add one each time an explanation leaves something unexplained. The seed is capped at 40
+entries per language (`tests/test_glossary.py`). Keys that only ever occur inside string
+literals - Go's `%w` error verb or a `json:"name"` struct tag - cannot be matched, by design:
+strings are blanked before matching.
 
 ### Provenance
 
@@ -323,10 +325,11 @@ verbatim:
 
 | Language | Consulted | Upstream license |
 | --- | --- | --- |
-| Rust | [The Rust Reference](https://doc.rust-lang.org/reference/) | MIT OR Apache-2.0 |
+| Rust | [The Rust Reference](https://doc.rust-lang.org/reference/), [The Rust Book](https://doc.rust-lang.org/book/) | MIT OR Apache-2.0 |
+| Go | [The Go Programming Language Specification](https://go.dev/ref/spec), [Effective Go](https://go.dev/doc/effective_go) | CC BY 4.0 (docs) |
 
 Raw extracts of the docs live in `sources/` (gitignored) and are regenerated on demand by
-`tools/build_sources.py` (`python3 tools/build_sources.py rust`); only the curated,
+`tools/build_sources.py` (`python3 tools/build_sources.py rust go`); only the curated,
 paraphrased `glossary.json` is committed. If verbatim text is ever shipped, its upstream
 license and attribution must come with it.
 
@@ -347,6 +350,6 @@ MIT — see [`LICENSE`](LICENSE).
 - Glossary masking is lexical, not a parser: JS/TS regex literals (`/use ?/`) are not
   recognised, and Python 3.12+ f-strings that reuse the enclosing quote
   (`f"{"use ?"}"`) leak their inner text, so a glossary key inside one can still match.
-  Rust - the only seeded language so far - is fully covered. When in doubt the masker
-  blanks more rather than less (a missed entry is harmless, a wrong one is not).
+  Rust and Go are fully covered. When in doubt the masker blanks more rather than less
+  (a missed entry is harmless, a wrong one is not).
 - There is no fallback to a model-only answer when the language server is unavailable.

@@ -66,6 +66,22 @@ class GlossaryTests(unittest.TestCase):
         self.assertIn("#[derive(", keys)
         self.assertIn("struct ", keys)
 
+    def test_go_seed_matches_go_code(self):
+        code = (
+            "func f() {\n"
+            "    ch := make(chan int)\n"
+            "    defer close(ch)\n"
+            "    go work(ch)\n"
+            "}\n"
+        )
+        keys = [l.split("`")[1] for l in glossary_lines("go", code)]
+        for expected in (":=", "make(", "chan ", "defer ", "go "):
+            self.assertIn(expected, keys)
+        self.assertTrue(any("`func(`" in l for l in glossary_lines("go", "f := func() {}")))
+        self.assertEqual(glossary_lines("go", "// defer make(chan"), [])
+        string_keys = [l.split("`")[1] for l in glossary_lines("go", 's := "defer go chan"')]
+        self.assertEqual(string_keys, [":="])
+
 
 if __name__ == "__main__":
     unittest.main()
