@@ -303,12 +303,14 @@ explain-block --file path/to/file.rs --selected 'x?.y ?? z'
 `glossary.json` is keyed by language, then construct text:
 
 ```json
-{ "rust": { "?": "if the value is an error, return it from the function" } }
+{ "rust": { "?": "unwrap Ok or Some, or return Err/None from the function early" } }
 ```
 
-An entry is included in the prompt only when its key appears as a substring of the block
-being explained. Start with `{}` and add an entry each time an explanation leaves
-something unexplained (target ≤30 entries).
+An entry is included in the prompt only when its key appears in the block being explained
+as a standalone token, per language: a key starting or ending with an identifier character
+must not be glued to another one, so `use ` fires on `use std::fs::File;` but not on
+`because `. The Rust seed has 39 entries; add one each time an explanation leaves something
+unexplained. The seed is capped at 40 entries per language (`tests/test_glossary.py`).
 
 ### Provenance
 
@@ -319,9 +321,10 @@ verbatim:
 | --- | --- | --- |
 | Rust | [The Rust Reference](https://doc.rust-lang.org/reference/) | MIT OR Apache-2.0 |
 
-Raw extracts of the docs live in `sources/` (gitignored) and are regenerated on demand;
-only the curated, paraphrased `glossary.json` is committed. If verbatim text is ever
-shipped, its upstream license and attribution must come with it.
+Raw extracts of the docs live in `sources/` (gitignored) and are regenerated on demand by
+`tools/build_sources.py` (`python3 tools/build_sources.py rust`); only the curated,
+paraphrased `glossary.json` is committed. If verbatim text is ever shipped, its upstream
+license and attribution must come with it.
 
 ## License
 

@@ -23,16 +23,47 @@ def fence_for(code: str) -> str:
     return "`" * max(3, longest + 1)
 
 
+def _glossary_match(key: str, text: str) -> bool:
+    """True when key occurs in text as a standalone token.
+
+    Keys that begin or end with an identifier character must not be glued to
+    another identifier: `use ` fires on `use std::fs::File;` but not on
+    `because `, and `unwrap()` fires on `.unwrap()` but not on `my_unwrap()`.
+    """
+    start = 0
+    while True:
+        i = text.find(key, start)
+        if i == -1:
+            return False
+        before = text[i - 1] if i > 0 else ""
+        after = text[i + len(key)] if i + len(key) < len(text) else ""
+        head_ok = not (key[0].isalnum() or key[0] == "_") or not (before.isalnum() or before == "_")
+        tail_ok = not (key[-1].isalnum() or key[-1] == "_") or not (after.isalnum() or after == "_")
+        if head_ok and tail_ok:
+            return True
+        start = i + 1
+
+
 def glossary_lines(lang: str, unit_text: str):
     try:
         data = json.loads(GLOSSARY_PATH.read_text(encoding="utf-8") or "{}")
     except (OSError, json.JSONDecodeError):
         return []
     entries = data.get(lang) or {}
+    matched = [key for key in entries if key and _glossary_match(key, unit_text)]
+    # A longer matched key already explains the shorter one it contains
+    # (`&mut ` subsumes `mut `), so do not inject both - unless the shorter key
+    # also occurs on its own (e.g. `let mut x` next to `&mut self`).
     out = []
-    for key, text in entries.items():
-        if key and key in unit_text:
-            out.append(f"- `{key}` — {text}")
+    for key in matched:
+        supers = [other for other in matched if other != key and key in other]
+        if supers:
+            rest = unit_text
+            for other in supers:
+                rest = rest.replace(other, " " * len(other))
+            if not _glossary_match(key, rest):
+                continue
+        out.append(f"- `{key}` — {entries[key]}")
     return out
 
 

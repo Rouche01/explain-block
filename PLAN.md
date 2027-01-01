@@ -300,7 +300,7 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
       (`~/Library/Application Support/Zed/languages/rust-analyzer/rust-analyzer-*`, newest);
       gopls returns no inlay hints (`null`) so Go facts are hover only. Cold start ~4.8 s
       (rust-analyzer) / ~1.3 s (gopls). No daemon needed yet.
-- [ ] v2: `glossary.json` + prompt injection (only matching keys).
+- [x] v2: `glossary.json` + prompt injection (only matching keys).
 - [ ] v2: cache by content hash in `~/.cache/explain-block/`.
 - [x] v2: warm LSP daemon over unix socket (2026-12-30). Per (lang, workdir) detached
       daemon at `$TMPDIR/explain-block-<uid>/<lang>-<hash>.sock`, reuses one rust-analyzer/
@@ -499,6 +499,7 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
 - [ ] Seed `glossary.json` with starter entries for the core constructs of each language
       (Rust, Go, Python, JS/TS) so answers are consistent before personal entries accumulate;
       the glossary is the deterministic layer that a beginner-focused prompt should lean on.
+      Rust done (39 entries, paraphrased from the Reference + Book via `tools/build_sources.py`).
 - [ ] Progressive learning: track which concepts were already explained (`learned` entries)
       so repeats get shorter and new concepts get the full beginner treatment.
 - [ ] Keep the ≤150-word gist cap; if beginner framing needs more room, allow slightly more

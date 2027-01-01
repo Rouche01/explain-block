@@ -1,0 +1,60 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from explain_block.cli import glossary_lines
+
+GLOSSARY = Path(__file__).resolve().parents[1] / "glossary.json"
+MAX_ENTRIES = 40
+MAX_WORDS = 14
+
+
+class GlossaryTests(unittest.TestCase):
+    def setUp(self):
+        self.data = json.loads(GLOSSARY.read_text(encoding="utf-8"))
+
+    def test_entries_stay_within_budget(self):
+        for lang, entries in self.data.items():
+            self.assertIsInstance(entries, dict, lang)
+            self.assertLessEqual(len(entries), MAX_ENTRIES, lang)
+
+    def test_values_are_one_liners(self):
+        for lang, entries in self.data.items():
+            for key, text in entries.items():
+                self.assertTrue(key.strip(), f"empty key in {lang}")
+                self.assertTrue(text.strip(), f"empty value for {lang}:{key!r}")
+                words = len(text.split())
+                self.assertLessEqual(words, MAX_WORDS, f"{lang}:{key!r} has {words} words")
+
+    def test_matching_injects_only_that_language(self):
+        code = "fn f() -> Result<String, ()> { let mut x = 1; Ok(String::new()) }"
+        lines = glossary_lines("rust", code)
+        self.assertTrue(any("`Result`" in line for line in lines), lines)
+        self.assertEqual(glossary_lines("python", code), [])
+        self.assertEqual(glossary_lines("rust", "let x = 1;"), [])
+
+    def test_prose_does_not_trigger_identifier_keys(self):
+        prose = "because somewhere remove public structure enumerate"
+        self.assertEqual(glossary_lines("rust", prose), [])
+        self.assertTrue(any("`use `" in l for l in glossary_lines("rust", "use std::fs::File;")))
+        self.assertTrue(any("`unwrap()`" in l for l in glossary_lines("rust", "x.unwrap();")))
+        self.assertFalse(any("`unwrap()`" in l for l in glossary_lines("rust", "my_unwrap();")))
+
+    def test_longer_key_subsumes_shorter_one(self):
+        lines = glossary_lines("rust", "fn f(&mut self) {}")
+        keys = [l.split("`")[1] for l in lines]
+        self.assertIn("&mut ", keys)
+        self.assertNotIn("mut ", keys)
+
+    def test_shorter_key_kept_when_it_also_stands_alone(self):
+        lines = glossary_lines("rust", "fn f(&mut self) { let mut x = 1; }")
+        keys = [l.split("`")[1] for l in lines]
+        self.assertIn("&mut ", keys)
+        self.assertIn("mut ", keys)
+
+
+if __name__ == "__main__":
+    unittest.main()
