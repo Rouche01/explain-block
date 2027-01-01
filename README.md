@@ -310,6 +310,24 @@ An entry is included in the prompt only when its key appears as a substring of t
 being explained. Start with `{}` and add an entry each time an explanation leaves
 something unexplained (target ≤30 entries).
 
+### Provenance
+
+Seed entries are **paraphrased** from the official language documentation, not copied
+verbatim:
+
+| Language | Consulted | Upstream license |
+| --- | --- | --- |
+| Rust | [The Rust Reference](https://doc.rust-lang.org/reference/) | MIT OR Apache-2.0 |
+
+Raw extracts of the docs live in `sources/` (gitignored) and are regenerated on demand;
+only the curated, paraphrased `glossary.json` is committed. If verbatim text is ever
+shipped, its upstream license and attribution must come with it.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
+
+
 ## Notes and limits
 
 - Unsupported extensions print an unsupported-type error.
