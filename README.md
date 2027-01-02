@@ -314,7 +314,7 @@ must not be glued to another one, so `use ` fires on `use std::fs::File;` but no
 or a string; a longer matched key suppresses a shorter one it contains (`&mut ` hides
 `mut ` unless `mut ` also occurs on its own). Seeded so far: Rust (39 entries), Go (35) and
 Python (40); add one each time an explanation leaves something unexplained. The seed is
-capped at 40 entries per language (`tests/test_glossary.py`). Keys that only ever occur
+capped at 50 entries per language (`tests/test_glossary.py`). Keys that only ever occur
 inside string literals - Go's `%w` error verb or a `json:"name"` struct tag - cannot be
 matched, by design: strings are blanked before matching.
 

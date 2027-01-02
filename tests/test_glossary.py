@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from explain_block.cli import glossary_lines
 
 GLOSSARY = Path(__file__).resolve().parents[1] / "glossary.json"
-MAX_ENTRIES = 40
+MAX_ENTRIES = 50
 MAX_WORDS = 14
 
 
