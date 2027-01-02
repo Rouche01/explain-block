@@ -174,6 +174,39 @@ class GlossaryTests(unittest.TestCase):
         ):
             self.assertIn(expected, keys)
 
+    def test_javascript_entries_match_js_code(self):
+        code = (
+            "const x = a ?? b;\n"
+            "const y = obj?.prop ??= 1;\n"
+            "async function f() { return await Promise.all([one()]); }\n"
+            "const out = list.map(fn).filter(Boolean).reduce(add, 0);\n"
+        )
+        keys = [l.split("`")[1] for l in glossary_lines("javascript", code)]
+        for expected in ("??", "?.", "??=", "async ", "await ", "Promise.all(", ".map(", ".filter(", ".reduce("):
+            self.assertIn(expected, keys)
+
+    def test_typescript_inherits_javascript_and_adds_its_own(self):
+        code = (
+            "interface Shape { name: string }\n"
+            "type Alias = Partial<Shape>;\n"
+            "const key: keyof Shape = 'name';\n"
+            "const x: unknown = value;\n"
+            "const y = a ?? b;\n"
+        )
+        ts_keys = [l.split("`")[1] for l in glossary_lines("typescript", code)]
+        for expected in ("interface ", "type ", "Partial<", "keyof ", "unknown", "??"):
+            self.assertIn(expected, ts_keys)
+        tsx_keys = [l.split("`")[1] for l in glossary_lines("typescriptreact", code)]
+        for expected in ("interface ", "??"):
+            self.assertIn(expected, tsx_keys)
+        jsx_keys = [l.split("`")[1] for l in glossary_lines("javascriptreact", "const y = a ?? b;")]
+        self.assertIn("??", jsx_keys)
+
+    def test_regex_literal_does_not_trigger_javascript_keys(self):
+        self.assertEqual(glossary_lines("javascript", "const re = /a ?? b/;"), [])
+        division = glossary_lines("javascript", "const d = a / b;")
+        self.assertFalse(any("`??`" in line for line in division))
+
 
 if __name__ == "__main__":
     unittest.main()

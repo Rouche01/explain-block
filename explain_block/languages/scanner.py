@@ -26,6 +26,59 @@ def _raw_string_end(text: str, i: int):
 
 JS_LANGS = ("javascript", "javascriptreact", "typescript", "typescriptreact")
 
+# After these characters a `/` starts a regex literal rather than a division.
+_JS_REGEX_PREV = set("(:=,[!&|?{};+-*%<>~^")
+_JS_REGEX_KEYWORDS = {
+    "return", "case", "typeof", "instanceof", "in", "of", "new",
+    "delete", "void", "yield", "await", "do", "else", "throw",
+}
+
+
+def _js_regex_allowed(text, i):
+    """True when the text before position i can be followed by a regex literal."""
+    j = i - 1
+    while j >= 0 and text[j] in " \t\r\n":
+        j -= 1
+    if j < 0:
+        return True
+    prev = text[j]
+    if prev in _JS_REGEX_PREV:
+        return True
+    if prev.isalnum() or prev in "_$":
+        k = j
+        while k >= 0 and (text[k].isalnum() or text[k] in "_$"):
+            k -= 1
+        return text[k + 1 : j + 1] in _JS_REGEX_KEYWORDS
+    return False
+
+
+def _js_regex_end(text, i):
+    """i is at the `/` of a regex literal; index past it and its flags, or None.
+
+    Returns None when no closing `/` is found on the same line (so `/` was division).
+    """
+    n = len(text)
+    j = i + 1
+    in_class = False
+    while j < n:
+        c = text[j]
+        if c == "\\":
+            j += 2
+            continue
+        if c == "\n":
+            return None
+        if c == "[":
+            in_class = True
+        elif c == "]":
+            in_class = False
+        elif c == "/" and not in_class:
+            j += 1
+            while j < n and (text[j].isalnum() or text[j] == "_"):
+                j += 1  # flags
+            return j
+        j += 1
+    return None
+
 
 def _blank(chars, start, end):
     for k in range(start, end):
@@ -86,6 +139,11 @@ def _skip_template_expr(text, i):
             k = text.find("*/", j + 2)
             j = n if k == -1 else k + 2
             continue
+        if c == "/" and _js_regex_allowed(text, j):
+            end = _js_regex_end(text, j)
+            if end is not None:
+                j = end  # a `}` inside a regex must not close the interpolation
+                continue
         if c == "{":
             depth += 1
         elif c == "}":
@@ -228,6 +286,13 @@ def mask_non_code(text: str, lang: str | None = None) -> str:
             _blank(chars, i, end)
             i = end
             continue
+        if js and c == "/":
+            if _js_regex_allowed(text, i):
+                end = _js_regex_end(text, i)
+                if end is not None:
+                    _blank(chars, i, end)
+                    i = end
+                    continue
         if rust and c in "rbc":
             prev = text[i - 1] if i > 0 else ""
             if not (prev.isalnum() or prev == "_"):

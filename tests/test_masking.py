@@ -153,6 +153,38 @@ class JsMaskingTests(unittest.TestCase):
         self.assertIn("const s =", masked)
         self.assertNotIn("use", masked)
 
+    def test_regex_literal_after_equals_is_blanked(self):
+        code = "const re = /use ?/gi;\nconst x = 1;"
+        masked = mask_non_code(code, "javascript")
+        _same_shape(self, code, masked)
+        self.assertNotIn("use", masked)
+        self.assertNotIn("?", masked)
+        self.assertIn("const x = 1;", masked)
+
+    def test_regex_literal_after_keyword_and_paren(self):
+        code = "function f() { return /match ?/.test(s); }\ng(/move ?/);"
+        masked = mask_non_code(code, "typescript")
+        for leaked in ("match", "move", "?"):
+            self.assertNotIn(leaked, masked)
+
+    def test_division_is_not_mistaken_for_a_regex(self):
+        code = "const a = x / y;\nconst b = (x + y) / 2;\nconst c = x / y / z;"
+        masked = mask_non_code(code, "javascript")
+        self.assertEqual(masked, code)
+
+    def test_unclosed_slash_stays_division(self):
+        code = "x = a / b;\nconst r = c / d;"
+        masked = mask_non_code(code, "javascript")
+        self.assertEqual(masked, code)
+
+    def test_regex_with_brace_inside_template_interpolation(self):
+        code = "const s = `${/}/.test(x) && `y ?? z`} tail`;\nconst keep = 1;"
+        masked = mask_non_code(code, "javascript")
+        _same_shape(self, code, masked)
+        for leaked in ("y", "??"):
+            self.assertNotIn(leaked, masked)
+        self.assertIn("const keep = 1;", masked)
+
 
 class UnknownLanguageTests(unittest.TestCase):
     def test_unknown_language_is_not_masked(self):

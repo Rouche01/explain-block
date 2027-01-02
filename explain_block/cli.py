@@ -16,6 +16,14 @@ from .render import Spinner, render_gist, render_header
 
 GLOSSARY_PATH = Path(__file__).resolve().parent.parent / "glossary.json"
 
+# Language ids that read from other buckets: JSX is JavaScript with markup, TSX is
+# TypeScript with markup, and TypeScript is a superset of JavaScript.
+GLOSSARY_FAMILIES = {
+    "javascriptreact": ("javascript",),
+    "typescript": ("javascript", "typescript"),
+    "typescriptreact": ("javascript", "typescript"),
+}
+
 
 def fence_for(code: str) -> str:
     runs = re.findall(r"`+", code)
@@ -49,7 +57,9 @@ def glossary_lines(lang: str, unit_text: str):
         data = json.loads(GLOSSARY_PATH.read_text(encoding="utf-8") or "{}")
     except (OSError, json.JSONDecodeError):
         return []
-    entries = data.get(lang) or {}
+    entries = {}
+    for name in GLOSSARY_FAMILIES.get(lang, (lang,)):
+        entries.update(data.get(name) or {})
     code = mask_non_code(unit_text, lang)
     matched = [key for key in entries if key and _glossary_match(key, code)]
     # A longer matched key already explains the shorter one it contains

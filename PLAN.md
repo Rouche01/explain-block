@@ -499,7 +499,7 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
 - [ ] Seed `glossary.json` with starter entries for the core constructs of each language
       (Rust, Go, Python, JS/TS) so answers are consistent before personal entries accumulate;
       the glossary is the deterministic layer that a beginner-focused prompt should lean on.
-      Rust (50), Go (42) and Python (50) done, paraphrased from the official docs via `tools/build_sources.py`.
+      Rust (50), Go (42), Python (50), JavaScript (37) and TypeScript (14) done, paraphrased from the official docs via `tools/build_sources.py`.
 - [ ] Progressive learning: track which concepts were already explained (`learned` entries)
       so repeats get shorter and new concepts get the full beginner treatment.
 - [ ] Keep the ≤150-word gist cap; if beginner framing needs more room, allow slightly more

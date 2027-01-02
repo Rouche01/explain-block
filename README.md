@@ -312,11 +312,14 @@ must not be glued to another one, so `use ` fires on `use std::fs::File;` but no
 `because `. Comments and string/char literals are blanked before matching
 (`mask_non_code` in `languages/scanner.py`), so a key cannot fire from prose in a comment
 or a string; a longer matched key suppresses a shorter one it contains (`&mut ` hides
-`mut ` unless `mut ` also occurs on its own). Seeded so far: Rust (50 entries), Go (42) and
-Python (50); add one each time an explanation leaves something unexplained. The seed is
-capped at 50 entries per language (`tests/test_glossary.py`). Keys that only ever occur
-inside string literals - Go's `%w` error verb or a `json:"name"` struct tag - cannot be
-matched, by design: strings are blanked before matching.
+`mut ` unless `mut ` also occurs on its own). Seeded so far: Rust (50 entries), Go (42),
+Python (50), JavaScript (37) and TypeScript (14); add one each time an explanation leaves
+something unexplained. The seed is capped at 50 entries per bucket in `glossary.json`
+(`tests/test_glossary.py`); `GLOSSARY_FAMILIES` in `cli.py` makes JSX read the JavaScript
+bucket and TSX/TS read the JavaScript plus TypeScript buckets (so a TSX file can match up
+to 51 entries). Keys that only ever occur inside string literals - Go's `%w` error verb
+or a `json:"name"` struct tag - cannot be matched, by design: strings are blanked before
+matching.
 
 ### Provenance
 
@@ -328,9 +331,11 @@ verbatim:
 | Rust | [The Rust Reference](https://doc.rust-lang.org/reference/), [The Rust Book](https://doc.rust-lang.org/book/) | MIT OR Apache-2.0 |
 | Go | [The Go Programming Language Specification](https://go.dev/ref/spec), [Effective Go](https://go.dev/doc/effective_go) | CC BY 4.0 (docs) |
 | Python | [The Python Documentation](https://docs.python.org/3/) (glossary, language reference, tutorial, dataclasses) | PSF License 2.0 |
+| JavaScript | [MDN Web Docs](https://developer.mozilla.org/en-US/docs/Web/JavaScript) (expressions and operators, nullish coalescing, optional chaining, Promise.all, Array.map) | CC BY-SA 2.5 or later |
+| TypeScript | [TypeScript Handbook](https://www.typescriptlang.org/docs/handbook/intro.html) (everyday types, narrowing, utility types, enums) | CC BY 4.0 |
 
 Raw extracts of the docs live in `sources/` (gitignored) and are regenerated on demand by
-`tools/build_sources.py` (`python3 tools/build_sources.py rust go python`); only the curated,
+`tools/build_sources.py` (`python3 tools/build_sources.py rust go python javascript typescript`); only the curated,
 paraphrased `glossary.json` is committed. If verbatim text is ever shipped, its upstream
 license and attribution must come with it.
 
@@ -348,8 +353,9 @@ MIT — see [`LICENSE`](LICENSE).
   single-quoted strings as strings — regex literals are a known gap).
 - JS/TS item extraction is a pragmatic subset: a function-like pattern inside a string or
   unusual syntax may fall back to the current-line explanation.
-- Glossary masking is lexical, not a parser: JS/TS regex literals (`/use ?/`) are not
-  recognised, and Python 3.12+ f-strings that reuse the enclosing quote
+- Glossary masking is lexical, not a parser: JS/TS regex literals are recognised only where
+  a regex can start (after an operator or a keyword such as `return`); a `/` elsewhere is
+  read as division. Python 3.12+ f-strings that reuse the enclosing quote
   (`f"{"use ?"}"`) leak their inner text, so a glossary key inside one can still match.
   Rust and Go are fully covered; Python is covered apart from the 3.12 f-string case above.
   When in doubt the masker blanks more rather than less (a missed entry is harmless, a wrong
