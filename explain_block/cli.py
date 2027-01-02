@@ -179,7 +179,30 @@ def main(argv=None) -> int:
     p.add_argument("--provider", help="model provider for this run (overrides env/config)")
     p.add_argument("--backend", choices=("auto", "pi", "http"), help="model backend for this run")
     p.add_argument("--base-url", help="OpenAI-compatible API base URL for this run")
+    p.add_argument("--configure", action="store_true",
+                   help="interactively choose a model backend and write the config file")
+    p.add_argument("--show-config", action="store_true",
+                   help="print the effective model backend settings and exit")
     args = p.parse_args(argv)
+    overrides = {
+        "model": args.model,
+        "provider": args.provider,
+        "backend": args.backend,
+        "base_url": args.base_url,
+    }
+
+    if args.configure:
+        from .setup import run_wizard
+        try:
+            return run_wizard()
+        except (KeyboardInterrupt, EOFError):
+            print("\nConfiguration cancelled.")
+            return 1
+    if args.show_config:
+        from .model import resolve_settings
+        from .setup import describe_settings
+        print(describe_settings(resolve_settings(overrides)))
+        return 0
 
     file_arg = args.file if args.file is not None else env.get("ZED_FILE", "")
     row_arg = args.row if args.row is not None else env.get("ZED_ROW", "")
@@ -321,16 +344,7 @@ def main(argv=None) -> int:
     user_message = "\n".join(parts)
 
     spinner.set("asking the model")
-    out, elapsed = run_model(
-        user_message,
-        workdir,
-        {
-            "model": args.model,
-            "provider": args.provider,
-            "backend": args.backend,
-            "base_url": args.base_url,
-        },
-    )
+    out, elapsed = run_model(user_message, workdir, overrides)
     spinner.stop()
     if out is None:
         return 1

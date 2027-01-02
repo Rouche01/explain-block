@@ -543,6 +543,10 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
 - [x] Keep the prompt contract (system prompt file + user message) backend-agnostic so
       `pi -p`, direct HTTP, or any future backend receives the same thing.
 - [x] README documents both paths; no Pi requirement for other users.
+- [x] Onboarding: `explain-block --configure` (Ollama auto-detected, OpenRouter, OpenAI,
+      other OpenAI-compatible, or Pi; writes config with mode 600, key pasted or via
+      `api_key_env`) and `explain-block --show-config` (effective settings, key masked);
+      `explain_block/setup.py`, `tests/test_setup.py`.
 
 ### C. Repo hygiene / distribution
 

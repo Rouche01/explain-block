@@ -59,6 +59,7 @@ class Settings:
     model: str | None = None
     base_url: str | None = None
     api_key: str | None = None
+    api_key_env: str | None = None  # env var the config points at for the key
     command: str | None = None  # pi executable override
 
 
@@ -152,12 +153,16 @@ def resolve_settings(overrides=None, environ=None, config_file=None) -> Settings
             values[key] = overrides[key]
 
     provider = values.get("provider") or MODEL_PROVIDER
-    if not values.get("api_key"):
+    # Only borrow the provider's env key when the provider was chosen explicitly or no
+    # custom base_url was given - never send e.g. OPENROUTER_API_KEY to an arbitrary host.
+    if not values.get("api_key") and (values.get("provider") or not values.get("base_url")):
         fallback = PROVIDER_KEY_ENVS.get(provider)
         if fallback and env.get(fallback):
             values["api_key"] = env[fallback]
 
-    return Settings(**{k: values.get(k) for k in SETTING_KEYS})
+    fields = {k: values.get(k) for k in SETTING_KEYS}
+    fields["api_key_env"] = key_env_name or None
+    return Settings(**fields)
 
 
 def _resolved_provider(settings: Settings) -> str:
@@ -187,7 +192,15 @@ def http_config_error(settings: Settings) -> str | None:
         return "no model set: set EXPLAIN_BLOCK_MODEL"
     host = (urllib.parse.urlparse(base).hostname or "").lower()
     if not settings.api_key and host not in LOCAL_HOSTS:
-        return "no API key: set EXPLAIN_BLOCK_API_KEY (or api_key_env in the config file)"
+        if settings.api_key_env:
+            return (
+                f"no API key: set ${settings.api_key_env} (or run `explain-block --configure` "
+                "and paste a key)"
+            )
+        return (
+            "no API key: set EXPLAIN_BLOCK_API_KEY (or run `explain-block --configure` "
+            "and paste a key)"
+        )
     return None
 
 
@@ -210,9 +223,9 @@ def choose_backend(settings: Settings):
     if err is None:
         return "http", None
     return None, (
-        "no model backend configured: install pi on PATH, or configure the HTTP backend "
-        "with EXPLAIN_BLOCK_BASE_URL / EXPLAIN_BLOCK_MODEL / EXPLAIN_BLOCK_API_KEY "
-        "(or ~/.config/explain-block/config.json); " + err
+        "no model backend configured: install pi on PATH, or run "
+        "`explain-block --configure` (or set EXPLAIN_BLOCK_BASE_URL / EXPLAIN_BLOCK_MODEL / "
+        "EXPLAIN_BLOCK_API_KEY). Detail: " + err
     )
 
 

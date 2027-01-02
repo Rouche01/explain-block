@@ -80,6 +80,15 @@ class ResolveSettingsTests(unittest.TestCase):
             )
             self.assertEqual(s2.api_key, "oa-key")
 
+    def test_custom_base_url_does_not_inherit_provider_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write_config(tmp, {"base_url": "http://localhost:8000/v1", "model": "m"})
+            env = {"OPENROUTER_API_KEY": "or-key"}
+            anonymous = resolve_settings({}, environ=env, config_file=path)
+            explicit = resolve_settings({"provider": "openrouter"}, environ=env, config_file=path)
+        self.assertIsNone(anonymous.api_key)  # unchecked key must not leak to a custom host
+        self.assertEqual(explicit.api_key, "or-key")
+
     def test_invalid_config_is_ignored_with_message(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "bad.json"
@@ -120,6 +129,16 @@ class BackendRulesTests(unittest.TestCase):
         self.assertIn("API key", http_config_error(remote))
         local = Settings(model="m", base_url="http://localhost:11434/v1")
         self.assertIsNone(http_config_error(local))
+
+    def test_missing_key_error_names_the_config_env_var(self):
+        s = Settings(provider="openrouter", api_key_env="OPENROUTER_API_KEY")
+        self.assertIn("$OPENROUTER_API_KEY", http_config_error(s))
+
+    def test_api_key_env_is_recorded_in_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _write_config(tmp, {"api_key_env": "MY_KEY"})
+            s = resolve_settings({}, environ={}, config_file=path)
+        self.assertEqual(s.api_key_env, "MY_KEY")
 
     def test_ollama_defaults_to_localhost(self):
         s = Settings(provider="ollama", model="llama3")
@@ -293,6 +312,7 @@ class RunHttpTests(unittest.TestCase):
         self.assertIsNone(out)
         self.assertIn("401", buf.getvalue())
         self.assertIn("bad key", buf.getvalue())
+        err.close()
 
     def test_timeout_is_reported(self):
         buf = io.StringIO()

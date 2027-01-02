@@ -17,8 +17,8 @@ to what the compiler and type checker actually see, not to a guess from the sour
 - Python 3 (standard library only).
 - A model backend: `pi` on `PATH` (default when available; needs Node >= 22, located
   automatically by `find_node()` in `explain_block/model.py`), **or** an OpenAI-compatible
-  chat API (OpenRouter, OpenAI, local Ollama) configured via env vars or
-  `~/.config/explain-block/config.json` — see "Model call".
+  chat API (OpenRouter, OpenAI, local Ollama). Easiest setup: `explain-block --configure` —
+  see "Model call" for the settings, env vars and config file.
 - A language server for the file's language, discovered in this order:
 
 | Language | Server | Where it is found |
@@ -257,6 +257,7 @@ explain-block              entry shim (the command)
 explain_block/             the package (Python 3, stdlib only)
   cli.py                   main(), args/env, target resolution, prompt assembly
   model.py                 model backends (pi or OpenAI-compatible HTTP), settings, node/pi discovery
+  setup.py                 --configure wizard, --show-config
   render.py                ANSI styling, word-wrap, spinner
   servers.py               language-server discovery + shared-server commands
   lsp_client.py            LspClient + readiness waits
@@ -323,8 +324,18 @@ explicit model), base URLs `openrouter` → `https://openrouter.ai/api/v1`, `ope
 }
 ```
 
-When no backend is usable the tool prints an actionable error (install `pi`, or configure
-`EXPLAIN_BLOCK_BASE_URL` / `EXPLAIN_BLOCK_MODEL` / `EXPLAIN_BLOCK_API_KEY`).
+When no backend is usable the tool prints an actionable error (install `pi`, or run
+`explain-block --configure`).
+
+**First-time setup:**
+
+- `explain-block --configure` — asks which backend (Ollama — models are auto-detected from a
+  running daemon, OpenRouter, OpenAI, another OpenAI-compatible endpoint, or Pi), then asks
+  for the model and API key and writes the config file (mode `600`; an API key can be pasted
+  or left to an env var via `api_key_env`).
+- `explain-block --show-config` — prints the config file path, the effective backend
+  (`auto -> pi` / `auto -> http` / `none` with the reason), provider, model, base URL and
+  whether a key is set (never the key itself).
 
 `prompt.md` fixes the output contract: a 1–3 sentence gist, up to five `Not obvious:`
 bullets for this reader (a learner with no prior knowledge of the language being explained,
