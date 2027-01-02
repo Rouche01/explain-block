@@ -69,6 +69,49 @@ class GlossaryTests(unittest.TestCase):
         self.assertIn("#[derive(", keys)
         self.assertIn("struct ", keys)
 
+    def test_rust_and_go_second_wave_entries(self):
+        rust_code = (
+            "type Alias = i32;\n"
+            "#[cfg(test)]\n"
+            "mod tests {\n"
+            "    static X: i32 = 1;\n"
+            "    const Y: i32 = 2;\n"
+            "    fn f(v: &Vec<i32>) -> i32 {\n"
+            "        super::helper();\n"
+            "        let m: HashMap<&str, i32> = HashMap::new();\n"
+            "        v.iter().map(|x| x + 1).collect::<Vec<_>>();\n"
+            "        v.clone().into_iter();\n"
+            "        X + Y\n"
+            "    }\n"
+            "}\n"
+            "impl From<String> for T {}\n"
+            "impl Drop for T { fn drop(&mut self) {} }\n"
+        )
+        rust_keys = [l.split("`")[1] for l in glossary_lines("rust", rust_code)]
+        for expected in (
+            "type ", "#[cfg(", "mod ", "static ", "const ", "super::", "HashMap<",
+            ".iter()", ".into_iter()", "From<", "Drop",
+        ):
+            self.assertIn(expected, rust_keys)
+
+        go_code = (
+            "func f(x any) error {\n"
+            "    switch x.(type) {\n"
+            "    case int:\n"
+            "        fallthrough\n"
+            "    case string:\n"
+            "    }\n"
+            "    s := x.(string)\n"
+            "    p := new(int)\n"
+            "    var b strings.Builder\n"
+            "    var o sync.Once\n"
+            "    return fmt.Errorf(\"bad: %w\", nil)\n"
+            "}\n"
+        )
+        go_keys = [l.split("`")[1] for l in glossary_lines("go", go_code)]
+        for expected in (".(", ".(type)", "fallthrough", "new(", "strings.Builder", "Once", "Errorf("):
+            self.assertIn(expected, go_keys)
+
     def test_go_seed_matches_go_code(self):
         code = (
             "func f() {\n"
@@ -109,6 +152,27 @@ class GlossaryTests(unittest.TestCase):
         extra_keys = [l.split("`")[1] for l in glossary_lines("python", extra)]
         for expected in ("@staticmethod", "@classmethod", "| None", "Protocol", "default_factory"):
             self.assertIn(expected, extra_keys)
+
+    def test_python_dunder_and_typing_entries(self):
+        code = (
+            "class C:\n"
+            "    __slots__ = ('a',)\n"
+            "    def __iter__(self): ...\n"
+            "    def __next__(self): ...\n"
+            "    def __eq__(self, other): ...\n"
+            "    def __call__(self): ...\n"
+            "from __future__ import annotations\n"
+            "row: TypedDict = {}\n"
+            "x = cast(int, y)\n"
+            "@wraps(fn)\n"
+            "@contextmanager\n"
+        )
+        keys = [l.split("`")[1] for l in glossary_lines("python", code)]
+        for expected in (
+            "__slots__", "__iter__", "__next__", "__eq__", "__call__",
+            "__future__", "TypedDict", "cast(", "wraps(", "@contextmanager",
+        ):
+            self.assertIn(expected, keys)
 
 
 if __name__ == "__main__":

@@ -38,7 +38,18 @@
     "&str": "borrowed string slice: text owned by someone else",
     "Vec<": "growable array stored on the heap",
     "todo!()": "panics as a placeholder for code not written yet",
-    "panic!(": "stops the program immediately with a message"
+    "panic!(": "stops the program immediately with a message",
+    "mod ": "declares a module: a namespace that groups items",
+    "const ": "compile-time constant, inlined at each use",
+    "static ": "one global value with a fixed address for the whole program",
+    "#[cfg(": "compiles this item only when the condition holds",
+    "Drop": "runs cleanup automatically when the value goes out of scope",
+    "From<": "conversion trait: builds this type from another type",
+    "type ": "defines a type alias (or an associated type)",
+    "HashMap<": "hash table mapping keys to values",
+    ".iter()": "borrows each element of the collection in turn",
+    ".into_iter()": "consumes the collection and yields owned elements",
+    "super::": "path starting at the parent module"
   },
   "go": {
     ":=": "short variable declaration: declares and assigns a new variable at once",
@@ -75,7 +86,14 @@
     "func(": "function literal (closure) or function type",
     "WaitGroup": "waits for a group of goroutines to finish",
     "Mutex": "lock so only one goroutine touches the data at a time",
-    "context.": "carries deadlines, cancellation and request values down a call chain"
+    "context.": "carries deadlines, cancellation and request values down a call chain",
+    ".(": "type assertion: extract the concrete value from an interface",
+    ".(type)": "type switch: branch on the dynamic type of an interface value",
+    "fallthrough": "also runs the next case's body; Go does not fall through by default",
+    "new(": "allocates a zero-valued value and returns a pointer to it",
+    "Errorf(": "formats an error message; %w wraps another error as the cause",
+    "strings.Builder": "efficient way to build a string without repeated concatenation",
+    "Once": "runs a function at most once across all goroutines"
   },
   "python": {
     "yield": "pauses the function and emits a value; it resumes on the next request",
@@ -117,6 +135,16 @@
     "@classmethod": "method that receives the class itself as its first argument",
     "| None": "type hint: the value can also be None",
     "default_factory": "callable that builds a fresh default value for each instance",
-    "Protocol": "typing: any type with these methods counts as this interface"
+    "Protocol": "typing: any type with these methods counts as this interface",
+    "__iter__": "returns an iterator for the object; pair it with __next__",
+    "__next__": "returns the next item, or raises StopIteration when done",
+    "__eq__": "equality: Python calls this for ==",
+    "__call__": "makes an instance callable like a function",
+    "__slots__": "fixed instance attributes; saves memory and blocks new ones",
+    "TypedDict": "dict type hint with a fixed set of keys",
+    "cast(": "tells the type checker a value has this type; does nothing at runtime",
+    "__future__": "from __future__ import annotations keeps annotations unevaluated",
+    "wraps(": "copies the wrapped function's name and docstring onto a decorator",
+    "@contextmanager": "turns a generator function into a context manager"
   }
 }
