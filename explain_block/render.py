@@ -19,6 +19,9 @@ STYLES = {
 
 INLINE_RE = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*)")
 HEADING_RE = re.compile(r"^(not obvious|types)\s*:(.*)$", re.IGNORECASE)
+# A heading the model glued onto the end of a paragraph ("... done. Not obvious: ..."):
+# capitalised so ordinary prose about "types:" is not split.
+INLINE_HEADING_RE = re.compile(r"(?<=\s)(Not obvious|Types)\s*:")
 BULLET_RE = re.compile(r"^\s*[-*•–]\s+(.*)$")
 GUESS_RE = re.compile(r"^guess[:：]?$", re.IGNORECASE)
 
@@ -121,9 +124,26 @@ def wrap_words(words, width: int, first_indent: str = "", next_indent: str = "")
     return out
 
 
+def _split_inline_headings(line: str) -> list[str]:
+    """Split a line before any inline `Not obvious:` / `Types:` so it starts its own line."""
+    matches = list(INLINE_HEADING_RE.finditer(line))
+    if not matches:
+        return [line]
+    parts, start = [], 0
+    for m in matches:
+        if m.start() > start:
+            parts.append(line[start : m.start()].rstrip())
+        start = m.start()
+    parts.append(line[start:].rstrip())
+    return [p for p in parts if p.strip()]
+
+
 def parse_blocks(text: str):
     blocks = []
+    lines = []
     for raw in text.splitlines():
+        lines.extend(_split_inline_headings(raw))
+    for raw in lines:
         s = raw.strip()
         if not s:
             continue

@@ -277,9 +277,9 @@ pi -p --no-session --no-builtin-tools --no-context-files \
 
 with a 90 s timeout (`TIMEOUT_S` in `explain_block/model.py`). No model tools are enabled,
 so the run cannot touch files. `prompt.md` fixes the output contract: a 1–3 sentence gist,
-up to five `Not obvious:` bullets for this reader (fluent in JavaScript and Python, learning
-Rust and Go), an optional `Types:` line drawn only from the fact sheet, and a hard 150-word
-limit.
+up to five `Not obvious:` bullets for this reader (a learner with no prior knowledge of the
+language being explained, so its constructs are introduced as concepts), an optional
+`Types:` line drawn only from the fact sheet, and a hard 200-word limit.
 
 The message carries: language, file path, instruction, imports from the top of the file,
 matching glossary entries, the fact sheet, the code (fenced), and — for selections — the

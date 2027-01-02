@@ -487,23 +487,30 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
 
 ### A. Explanation quality: treat the reader as new to the language
 
-- [ ] Currently `prompt.md` assumes "fluent JavaScript/Python, learning Rust/Go". For the owner
+- [x] Currently `prompt.md` assumes "fluent JavaScript/Python, learning Rust/Go". For the owner
       Rust and Go are effectively **new languages** (no beginner tutorial done). Strengthen the
       prompt: for the language being explained, assume the reader has not used it before —
       explain that language's constructs (ownership/borrowing/`mut`/`Option`/`Result`/`?`/`match`/
       traits; Go's `:=`/`defer`/goroutines/channels/interfaces/error handling; …) as new concepts,
       not only "things a JS/Python dev wouldn't guess". Drop the "skip basics like variables,
-      loops, if" wording for the target language.
-- [ ] Consider naming the concepts explicitly in the output (e.g. a short `Concepts:` line) so a
-      beginner can connect syntax to the concept word and look it up.
+      loops, if" wording for the target language. (Done: reader is a learner with no prior
+      knowledge of the target language; no assumption of JS/Python fluency; universal basics
+      still skipped; bullets name the concept.)
+- [x] Consider naming the concepts explicitly in the output (e.g. a short `Concepts:` line) so a
+      beginner can connect syntax to the concept word and look it up. (Decided against by council
+      pass 1, 2026-01-02: the bullets already name the concept and carry the glossary wording; a
+      third heading duplicates them and would need `render.py`'s `HEADING_RE` extended.)
 - [ ] Seed `glossary.json` with starter entries for the core constructs of each language
       (Rust, Go, Python, JS/TS) so answers are consistent before personal entries accumulate;
       the glossary is the deterministic layer that a beginner-focused prompt should lean on.
       Rust (50), Go (42), Python (50), JavaScript (37) and TypeScript (14) done, paraphrased from the official docs via `tools/build_sources.py`.
 - [ ] Progressive learning: track which concepts were already explained (`learned` entries)
       so repeats get shorter and new concepts get the full beginner treatment.
-- [ ] Keep the ≤150-word gist cap; if beginner framing needs more room, allow slightly more
-      but stay a gist (not a tutorial).
+- [x] Keep the ≤150-word gist cap; if beginner framing needs more room, allow slightly more
+      but stay a gist (not a tutorial). (Raised to **200** with the learner prompt. Council pass 1
+      agreed to keep 200, prompt-only, and re-measure after ~20 runs; sample body counts at the
+      time: python 195, rust 185, go 165, ts 134 words. The real defect found was heading drift,
+      fixed with a prompt rule plus an inline-heading split in `parse_blocks`.)
 
 ### B. Decouple the model backend from Pi
 
