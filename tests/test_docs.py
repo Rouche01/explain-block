@@ -17,12 +17,20 @@ GLOSSARY = json.loads((ROOT / "glossary.json").read_text(encoding="utf-8"))
 
 class DocsFileTests(unittest.TestCase):
     def test_urls_are_official_docs_and_keys_exist_in_glossary(self):
-        hosts = {"rust": "https://doc.rust-lang.org/"}
+        hosts = {
+            "rust": ("https://doc.rust-lang.org/",),
+            "go": ("https://go.dev/", "https://pkg.go.dev/"),
+            "python": ("https://docs.python.org/3/",),
+            "javascript": ("https://developer.mozilla.org/",),
+            "typescript": ("https://www.typescriptlang.org/docs/handbook/",),
+        }
         for lang, table in DOCS.items():
             self.assertIn(lang, hosts, f"no allowed host configured for {lang}")
             for key, url in table.items():
                 self.assertIn(key, GLOSSARY.get(lang, {}), f"{lang}:{key} is not a glossary key")
-                self.assertTrue(url.startswith(hosts[lang]), f"{lang}:{key} -> {url}")
+                self.assertTrue(
+                    url.startswith(hosts[lang]), f"{lang}:{key} -> {url}"
+                )
 
     def test_every_url_is_https(self):
         for lang, table in DOCS.items():
@@ -42,6 +50,13 @@ class DocsLinksTests(unittest.TestCase):
 
     def test_unknown_language_has_no_links(self):
         self.assertEqual(docs_links("cobol", list(DOCS["rust"])), [])
+
+    def test_typescript_family_merges_javascript_and_typescript_links(self):
+        for lang in ("typescript", "typescriptreact"):
+            links = docs_links(lang, ["??", "interface "])
+            self.assertEqual([k for k, _ in links], ["??", "interface "])
+        jsx = docs_links("javascriptreact", ["??", "interface "])
+        self.assertEqual([k for k, _ in jsx], ["??"])
 
     def test_missing_docs_file_degrades_to_empty(self):
         original = cli.DOCS_PATH

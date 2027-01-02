@@ -515,11 +515,11 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
 ### A2. Docs links (pilot done) and deeper explanations
 
 - [x] `Docs:` block: deterministic links for matched glossary keys, stored in `docs.json`
-      (Rust pilot, 47 of 50 entries, URLs verified 200 + anchors; `unwrap()`/`expect(`/
-      `unwrap_or(` left unlinked because they exist on both Option and Result); rendered by
-      `render_docs` (key — url when it fits, else key and url on separate lines; URLs never
-      broken), capped at 5, covered by `tests/test_docs.py`. Roll out to Go/Python/JS/TS after
-      checking how the Rust pilot reads.
+      (Rust 47/50, Go 42/42, Python 50/50, JavaScript 37/37, TypeScript 14/14; every URL
+      fetch-verified 200 and anchors kept only when present in the page; Rust's `unwrap()`/
+      `expect(`/`unwrap_or(` left unlinked because they exist on both Option and Result);
+      rendered by `render_docs` (key — url when it fits, else key and url on separate lines;
+      URLs never broken), capped at 5, covered by `tests/test_docs.py`.
 - [ ] Optional: a second-pass "explain deeper" action (same block + previous answer → longer
       explanation, one more model call), if links are not enough depth.
 

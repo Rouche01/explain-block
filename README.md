@@ -72,9 +72,11 @@ not match the item at the row, the script prints `save the file and retry (...)`
   `code` spans in cyan (backticks removed), `guess:` bullets in yellow, wrapped to the
   terminal width with hanging indents.
 - `Docs:` block: up to five links for the matched glossary entries that have an official
-  documentation URL in `docs.json` (Rust pilot, 47 of 50 entries). Deterministic — the model
-  never supplies URLs. An entry renders as `key — url` when it fits the width, otherwise key
-  and URL go on separate lines; URLs are never wrapped or split so they stay clickable.
+  documentation URL in `docs.json` (Rust 47/50, Go 42/42, Python 50/50, JavaScript 37/37,
+  TypeScript 14/14; Rust's `unwrap()`/`expect(`/`unwrap_or(` are left unlinked because they
+  exist on both Option and Result). Deterministic — the model never supplies URLs. An entry
+  renders as `key — url` when it fits the width, otherwise key and URL go on separate lines;
+  URLs are never wrapped or split so they stay clickable.
 - While waiting, a one-line spinner shows progress (`reading types from the language
   server`, then `asking the model`), erased before the result prints.
 - `NO_COLOR=1` disables colours (wrapping stays); `NO_SPINNER=1` disables the spinner.
