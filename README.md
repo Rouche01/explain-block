@@ -15,8 +15,10 @@ to what the compiler and type checker actually see, not to a guess from the sour
 ## Requirements
 
 - Python 3 (standard library only).
-- `pi` on `PATH` (the model call); a Node >= 22 binary is needed for `pi` and is located
-  automatically by `find_node()` in `explain_block/model.py`.
+- A model backend: `pi` on `PATH` (default when available; needs Node >= 22, located
+  automatically by `find_node()` in `explain_block/model.py`), **or** an OpenAI-compatible
+  chat API (OpenRouter, OpenAI, local Ollama) configured via env vars or
+  `~/.config/explain-block/config.json` — see "Model call".
 - A language server for the file's language, discovered in this order:
 
 | Language | Server | Where it is found |
@@ -93,6 +95,8 @@ not match the item at the row, the script prints `save the file and retry (...)`
 | `NO_COLOR` | Disable ANSI colours |
 | `NO_SPINNER` | Disable the progress spinner |
 | `EXPLAIN_BLOCK_USE_LSPMUX` | `1`/`true`/`yes`/`on` shares the language server with Zed where supported |
+| `EXPLAIN_BLOCK_BACKEND` / `_PROVIDER` / `_MODEL` / `_BASE_URL` / `_API_KEY` / `_COMMAND` | model backend settings — see "Model call" |
+| `EXPLAIN_BLOCK_CONFIG` | path to the config file (default `~/.config/explain-block/config.json`) |
 
 ## Language-server fact sheet
 
@@ -252,7 +256,7 @@ are filtered out" behaviour and shell-quoting of multi-line selections.
 explain-block              entry shim (the command)
 explain_block/             the package (Python 3, stdlib only)
   cli.py                   main(), args/env, target resolution, prompt assembly
-  model.py                 pi -p call, node/pi discovery
+  model.py                 model backends (pi or OpenAI-compatible HTTP), settings, node/pi discovery
   render.py                ANSI styling, word-wrap, spinner
   servers.py               language-server discovery + shared-server commands
   lsp_client.py            LspClient + readiness waits
@@ -276,17 +280,56 @@ is the single place the two meet.
 
 ## Model call
 
-```
-pi -p --no-session --no-builtin-tools --no-context-files \
-   --provider openrouter --model deepseek/deepseek-v4.1-flash-1214 \
-   --append-system-prompt <script_dir>/prompt.md -- "<message>"
+Two backends, the same prompt contract either way (`prompt.md` as the system prompt, the
+assembled message as the user turn) and a 90 s timeout (`TIMEOUT_S` in
+`explain_block/model.py`). No model tools are enabled, so a run cannot touch files.
+
+1. **Pi** (the default when `pi` is on `PATH`) — spawns:
+
+   ```
+   pi -p --no-session --no-builtin-tools --no-context-files \
+      --provider <provider> --model <model> \
+      --append-system-prompt <script_dir>/prompt.md -- "<message>"
+   ```
+
+2. **HTTP** (fallback when `pi` is absent, or `--backend http`) — a direct
+   OpenAI-compatible `POST <base_url>/chat/completions` with
+   `messages: [{role: system, content: prompt.md}, {role: user, content: <message>}]` and
+   `Authorization: Bearer <api_key>` (no header for localhost base URLs). Works with
+   OpenRouter, OpenAI, or local Ollama (`provider=ollama` → `http://localhost:11434/v1`).
+
+Settings resolve as **CLI flags > environment variables > config file > defaults**:
+
+| Setting | Flag | Env var | Config key |
+| --- | --- | --- | --- |
+| backend (`auto`/`pi`/`http`) | `--backend` | `EXPLAIN_BLOCK_BACKEND` | `backend` |
+| provider | `--provider` | `EXPLAIN_BLOCK_PROVIDER` | `provider` |
+| model | `--model` | `EXPLAIN_BLOCK_MODEL` | `model` |
+| API base URL | `--base-url` | `EXPLAIN_BLOCK_BASE_URL` | `base_url` |
+| API key | – | `EXPLAIN_BLOCK_API_KEY`, else `OPENROUTER_API_KEY` / `OPENAI_API_KEY` | `api_key`, or `api_key_env` naming the variable that holds it |
+| pi executable | – | `EXPLAIN_BLOCK_COMMAND` | `command` |
+
+`auto` picks `pi` when it is on `PATH`, otherwise HTTP. Defaults: provider `openrouter`,
+model `deepseek/deepseek-v4.1-flash-1214` (only for openrouter — other providers need an
+explicit model), base URLs `openrouter` → `https://openrouter.ai/api/v1`, `openai` →
+`https://api.openai.com/v1`, `ollama` → `http://localhost:11434/v1`. The config file is
+`~/.config/explain-block/config.json` (or `$XDG_CONFIG_HOME`/`$EXPLAIN_BLOCK_CONFIG`):
+
+```json
+{
+  "provider": "openrouter",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "api_key_env": "OPENROUTER_API_KEY"
+}
 ```
 
-with a 90 s timeout (`TIMEOUT_S` in `explain_block/model.py`). No model tools are enabled,
-so the run cannot touch files. `prompt.md` fixes the output contract: a 1–3 sentence gist,
-up to five `Not obvious:` bullets for this reader (a learner with no prior knowledge of the
-language being explained, so its constructs are introduced as concepts), an optional
-`Types:` line drawn only from the fact sheet, and a hard 200-word limit.
+When no backend is usable the tool prints an actionable error (install `pi`, or configure
+`EXPLAIN_BLOCK_BASE_URL` / `EXPLAIN_BLOCK_MODEL` / `EXPLAIN_BLOCK_API_KEY`).
+
+`prompt.md` fixes the output contract: a 1–3 sentence gist, up to five `Not obvious:`
+bullets for this reader (a learner with no prior knowledge of the language being explained,
+so its constructs are introduced as concepts), an optional `Types:` line drawn only from
+the fact sheet, and a hard 200-word limit.
 
 The message carries: language, file path, instruction, imports from the top of the file,
 matching glossary entries, the fact sheet, the code (fenced), and — for selections — the

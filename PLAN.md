@@ -525,7 +525,7 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
 
 ### B. Decouple the model backend from Pi
 
-- [ ] `model.py` hardcodes `pi -p --provider openrouter --model deepseek/deepseek-v4.1-flash-1214`
+- [x] `model.py` hardcodes `pi -p --provider openrouter --model deepseek/deepseek-v4.1-flash-1214`
       and requires Pi to be installed. Make the backend pluggable:
       - config resolution: CLI flag > env var > config file (e.g.
         `~/.config/explain-block/config.json`): provider, model, api base URL, api key (or the
@@ -536,9 +536,13 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
       - clear error message when nothing is configured ("install pi, or set
         EXPLAIN_BLOCK_MODEL / EXPLAIN_BLOCK_API_KEY / EXPLAIN_BLOCK_BASE_URL …").
       - `--model` / `--provider` flags for one-off runs.
-- [ ] Keep the prompt contract (system prompt file + user message) backend-agnostic so
+      (Done: `Settings` + `resolve_settings` in `model.py`; `--model`, `--provider`, `--backend`,
+      `--base-url`; env `EXPLAIN_BLOCK_BACKEND/PROVIDER/MODEL/BASE_URL/API_KEY/COMMAND/CONFIG`;
+      `api_key_env` indirection; `OPENROUTER_API_KEY`/`OPENAI_API_KEY` fallbacks; `auto` → pi
+      else HTTP; actionable error; `tests/test_model.py`.)
+- [x] Keep the prompt contract (system prompt file + user message) backend-agnostic so
       `pi -p`, direct HTTP, or any future backend receives the same thing.
-- [ ] README documents both paths; no Pi requirement for other users.
+- [x] README documents both paths; no Pi requirement for other users.
 
 ### C. Repo hygiene / distribution
 

@@ -175,6 +175,10 @@ def main(argv=None) -> int:
     p.add_argument("--symbol")
     p.add_argument("--selected")
     p.add_argument("--root")
+    p.add_argument("--model", help="model id for this run (overrides env/config)")
+    p.add_argument("--provider", help="model provider for this run (overrides env/config)")
+    p.add_argument("--backend", choices=("auto", "pi", "http"), help="model backend for this run")
+    p.add_argument("--base-url", help="OpenAI-compatible API base URL for this run")
     args = p.parse_args(argv)
 
     file_arg = args.file if args.file is not None else env.get("ZED_FILE", "")
@@ -317,7 +321,16 @@ def main(argv=None) -> int:
     user_message = "\n".join(parts)
 
     spinner.set("asking the model")
-    out, elapsed = run_model(user_message, workdir)
+    out, elapsed = run_model(
+        user_message,
+        workdir,
+        {
+            "model": args.model,
+            "provider": args.provider,
+            "backend": args.backend,
+            "base_url": args.base_url,
+        },
+    )
     spinner.stop()
     if out is None:
         return 1
