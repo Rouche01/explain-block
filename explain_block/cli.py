@@ -12,9 +12,10 @@ from . import languages
 from .daemon import _daemon_main, get_fact_sheet
 from .languages.scanner import mask_non_code, scan_structure
 from .model import run_model
-from .render import Spinner, render_gist, render_header
+from .render import Spinner, render_docs, render_gist, render_header
 
 GLOSSARY_PATH = Path(__file__).resolve().parent.parent / "glossary.json"
+DOCS_PATH = Path(__file__).resolve().parent.parent / "docs.json"
 
 # Language ids that read from other buckets: JSX is JavaScript with markup, TSX is
 # TypeScript with markup, and TypeScript is a superset of JavaScript.
@@ -52,7 +53,8 @@ def _glossary_match(key: str, text: str) -> bool:
         start = i + 1
 
 
-def glossary_lines(lang: str, unit_text: str):
+def glossary_matches(lang: str, unit_text: str):
+    """Return (key, text) for glossary entries that match this block."""
     try:
         data = json.loads(GLOSSARY_PATH.read_text(encoding="utf-8") or "{}")
     except (OSError, json.JSONDecodeError):
@@ -74,7 +76,30 @@ def glossary_lines(lang: str, unit_text: str):
                 rest = rest.replace(other, " " * len(other))
             if not _glossary_match(key, rest):
                 continue
-        out.append(f"- `{key}` — {entries[key]}")
+        out.append((key, entries[key]))
+    return out
+
+
+def glossary_lines(lang: str, unit_text: str):
+    return [f"- `{key}` — {text}" for key, text in glossary_matches(lang, unit_text)]
+
+
+def docs_links(lang: str, keys, limit: int = 5):
+    """(key, url) documentation links for matched glossary keys, in match order."""
+    try:
+        data = json.loads(DOCS_PATH.read_text(encoding="utf-8") or "{}")
+    except (OSError, json.JSONDecodeError):
+        return []
+    table = {}
+    for name in GLOSSARY_FAMILIES.get(lang, (lang,)):
+        table.update(data.get(name) or {})
+    out = []
+    for key in keys:
+        url = table.get(key)
+        if isinstance(url, str) and url.startswith("https://"):
+            out.append((key, url))
+            if len(out) >= limit:
+                break
     return out
 
 
@@ -246,7 +271,8 @@ def main(argv=None) -> int:
             instruction = f"Explain this line (line {row})."
 
     imports = lang_mod.collect_imports(text, depth_before)
-    glossary = glossary_lines(lang, unit_text)
+    matches = glossary_matches(lang, unit_text)
+    glossary = [f"- `{key}` — {text}" for key, text in matches]
     workdir = pick_workdir(file_path, root, lang)
 
     spinner = Spinner()
@@ -300,4 +326,8 @@ def main(argv=None) -> int:
     print(render_header(header_name, shown, start_line, end_line, elapsed))
     print()
     print(render_gist(out))
+    links = docs_links(lang, [key for key, _ in matches])
+    if links:
+        print()
+        print(render_docs(links))
     return 0

@@ -203,6 +203,29 @@ def render_gist(text: str, width: int | None = None) -> str:
     return "\n".join(lines)
 
 
+def render_docs(pairs, width: int | None = None) -> str:
+    """Styled `Docs:` block: `key — url` when it fits, else key and url on separate lines.
+
+    URLs are never wrapped or split - a broken URL is not clickable.
+    """
+    if not pairs:
+        return ""
+    if width is None:
+        width = _term_width()
+    head = _style("head") + "Docs:" + (RESET if _use_color() else "")
+    lines = [head]
+    for key, url in pairs:
+        shown = key.strip() or key
+        code = _style("code")
+        styled_key = (code + shown + RESET) if code else shown
+        if len(f"  {shown} — {url}") <= width:
+            lines.append(f"  {styled_key} — {url}")
+        else:
+            lines.append(f"  {styled_key}")
+            lines.append(f"    {url}")
+    return "\n".join(lines)
+
+
 def render_header(name: str, shown: str, start_line: int, end_line: int, elapsed: float) -> str:
     meta = f" — {shown}:{start_line}-{end_line} ({elapsed:.1f}s)"
     if _use_color():

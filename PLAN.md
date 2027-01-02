@@ -512,6 +512,17 @@ Fallback if the named-task binding misbehaves: `task: spawn` (already bound `opt
       time: python 195, rust 185, go 165, ts 134 words. The real defect found was heading drift,
       fixed with a prompt rule plus an inline-heading split in `parse_blocks`.)
 
+### A2. Docs links (pilot done) and deeper explanations
+
+- [x] `Docs:` block: deterministic links for matched glossary keys, stored in `docs.json`
+      (Rust pilot, 47 of 50 entries, URLs verified 200 + anchors; `unwrap()`/`expect(`/
+      `unwrap_or(` left unlinked because they exist on both Option and Result); rendered by
+      `render_docs` (key — url when it fits, else key and url on separate lines; URLs never
+      broken), capped at 5, covered by `tests/test_docs.py`. Roll out to Go/Python/JS/TS after
+      checking how the Rust pilot reads.
+- [ ] Optional: a second-pass "explain deeper" action (same block + previous answer → longer
+      explanation, one more model call), if links are not enough depth.
+
 ### B. Decouple the model backend from Pi
 
 - [ ] `model.py` hardcodes `pi -p --provider openrouter --model deepseek/deepseek-v4.1-flash-1214`
