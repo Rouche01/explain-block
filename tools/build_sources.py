@@ -83,6 +83,23 @@ UPSTREAM = {
          "raw": "https://go.dev/doc/effective_go",
          "url": "https://go.dev/doc/effective_go", "kind": "html"},
     ],
+    "python": [
+        {"page": "docs.python.org/3/glossary.html",
+         "raw": "https://docs.python.org/3/glossary.html",
+         "url": "https://docs.python.org/3/glossary.html", "kind": "html"},
+        {"page": "docs.python.org/3/reference/expressions.html",
+         "raw": "https://docs.python.org/3/reference/expressions.html",
+         "url": "https://docs.python.org/3/reference/expressions.html", "kind": "html"},
+        {"page": "docs.python.org/3/reference/compound_stmts.html",
+         "raw": "https://docs.python.org/3/reference/compound_stmts.html",
+         "url": "https://docs.python.org/3/reference/compound_stmts.html", "kind": "html"},
+        {"page": "docs.python.org/3/tutorial/classes.html",
+         "raw": "https://docs.python.org/3/tutorial/classes.html",
+         "url": "https://docs.python.org/3/tutorial/classes.html", "kind": "html"},
+        {"page": "docs.python.org/3/library/dataclasses.html",
+         "raw": "https://docs.python.org/3/library/dataclasses.html",
+         "url": "https://docs.python.org/3/library/dataclasses.html", "kind": "html"},
+    ],
 }
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -100,18 +117,33 @@ class _HtmlToMarkdownish(HTMLParser):
         self.out: list[str] = []
         self.skip = {tag: 0 for tag in self.SKIP_TAGS}
         self.heading: int | None = None
+        self.heading_tag: str | None = None
         self.buf: list[str] = []
 
     def _skipping(self) -> bool:
         return any(self.skip.values())
+
+    def _start_heading(self, level: int, tag: str):
+        self.heading = level
+        self.heading_tag = tag
+        self.buf = []
+
+    def _end_heading(self):
+        text = " ".join("".join(self.buf).split()).replace("\u00b6", "").strip()
+        self.out.append("\n\n" + "#" * self.heading + " " + text + "\n\n")
+        self.heading = None
+        self.heading_tag = None
+        self.buf = []
 
     def handle_starttag(self, tag, attrs):
         if tag in self.skip:
             self.skip[tag] += 1
         elif not self._skipping():
             if HEADING_TAG_RE.fullmatch(tag):
-                self.heading = int(tag[1])
-                self.buf = []
+                self._start_heading(int(tag[1]), tag)
+            elif tag == "dt" and self.heading is None:
+                # Definition-list terms (e.g. the Python glossary) act as headings.
+                self._start_heading(4, "dt")
             elif tag in ("p", "div", "li", "tr", "pre", "br", "dt", "dd", "section"):
                 self.out.append("\n")
 
@@ -121,11 +153,8 @@ class _HtmlToMarkdownish(HTMLParser):
             return
         if self._skipping():
             return
-        if self.heading is not None and tag == f"h{self.heading}":
-            text = " ".join("".join(self.buf).split())
-            self.out.append("\n\n" + "#" * self.heading + " " + text + "\n\n")
-            self.heading = None
-            self.buf = []
+        if self.heading is not None and tag == self.heading_tag:
+            self._end_heading()
         elif tag in ("p", "div", "li", "tr", "pre", "section", "h1", "h2", "h3", "h4"):
             self.out.append("\n")
 

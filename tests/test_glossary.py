@@ -33,7 +33,10 @@ class GlossaryTests(unittest.TestCase):
         code = "fn f() -> Result<String, ()> { let mut x = 1; Ok(String::new()) }"
         lines = glossary_lines("rust", code)
         self.assertTrue(any("`Result`" in line for line in lines), lines)
-        self.assertEqual(glossary_lines("python", code), [])
+        # Rust code must not pick up the Rust-only entries through another language's table
+        py_keys = [l.split("`")[1] for l in glossary_lines("python", code)]
+        self.assertNotIn("Result", py_keys)
+        self.assertNotIn("mut ", py_keys)
         self.assertEqual(glossary_lines("rust", "let x = 1;"), [])
 
     def test_prose_does_not_trigger_identifier_keys(self):
@@ -81,6 +84,31 @@ class GlossaryTests(unittest.TestCase):
         self.assertEqual(glossary_lines("go", "// defer make(chan"), [])
         string_keys = [l.split("`")[1] for l in glossary_lines("go", 's := "defer go chan"')]
         self.assertEqual(string_keys, [":="])
+
+    def test_python_seed_matches_python_code(self):
+        code = (
+            "@lru_cache\n"
+            "def inner(x: Optional[int] = None) -> Any:\n"
+            "    yield x\n"
+            "async def fetch(client, *args, **kwargs):\n"
+            "    await client.get()\n"
+        )
+        keys = [l.split("`")[1] for l in glossary_lines("python", code)]
+        for expected in ("lru_cache", "Optional", "->", "Any", "yield", "async def ", "*args", "**kwargs", "await "):
+            self.assertIn(expected, keys)
+        self.assertEqual(
+            glossary_lines("python", "# yield async def with match\nx = 'async def with match'"),
+            [],
+        )
+        extra = (
+            "@staticmethod\n@classmethod\n"
+            "def f(x: int | None = None) -> None: ...\n"
+            "class R(Protocol):\n"
+            "    y: int = field(default_factory=list)\n"
+        )
+        extra_keys = [l.split("`")[1] for l in glossary_lines("python", extra)]
+        for expected in ("@staticmethod", "@classmethod", "| None", "Protocol", "default_factory"):
+            self.assertIn(expected, extra_keys)
 
 
 if __name__ == "__main__":
